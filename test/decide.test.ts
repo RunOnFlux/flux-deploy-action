@@ -22,7 +22,21 @@ test('updates an app whose published specification differs, naming every differe
     {
       kind: 'update',
       changes: ['instances', 'compose[0].cpu'],
+      daysLeft: 30,
+      renews: false,
     },
+  );
+});
+
+test('an update made with fewer days left than asked renews the app in the same message', () => {
+  const local = { ...app, instances: 5 };
+  assert.deepEqual(
+    decide({ sealed: CLEAR, local, published: app, secondsLeft: 6 * DAY, renewDays: 7 }),
+    { kind: 'update', changes: ['instances'], daysLeft: 6, renews: true },
+  );
+  assert.deepEqual(
+    decide({ sealed: CLEAR, local, published: app, secondsLeft: 7 * DAY, renewDays: 7 }),
+    { kind: 'update', changes: ['instances'], daysLeft: 7, renews: false },
   );
 });
 
@@ -33,7 +47,7 @@ test('updates an app sealed one way and asked for the other, naming it first', (
   ]) {
     assert.deepEqual(
       decide({ sealed, local: app, published: app, secondsLeft: 30 * DAY, renewDays: 7 }),
-      { kind: 'update', changes: ['private'] },
+      { kind: 'update', changes: ['private'], daysLeft: 30, renews: false },
     );
   }
   assert.deepEqual(

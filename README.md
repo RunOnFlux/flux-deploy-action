@@ -2,14 +2,14 @@
 
 A GitHub Action that deploys a Flux app specification to the Flux network, keeps the app current with the specification in your repository, and renews it before its term ends.
 
-It deploys version 1 to 8 specifications through [`@runonflux/flux-cloud`](../flux-cloud); [flux-spec](../flux-spec) judges every specification. Pair it with `flux-import`, which writes a specification from a Compose file or a Helm chart.
+It deploys version 1 to 9 specifications through [`@runonflux/flux-cloud`](../flux-cloud); [flux-spec](../flux-spec) judges every specification. Pair it with `flux-import`, which writes a specification from a Compose file or a Helm chart.
 
 ## What a run does
 
 1. Reads the specification and the app published under its name. A private app's published specification is sealed: the owner key reads it back in the clear from an ArcaneOS node.
 2. Decides:
    - **register** — no app of this name is published;
-   - **update** — the published specification differs, or is sealed when `private` says it should not be or the other way round (the run names every field that differs);
+   - **update** — the published specification differs, or is sealed when `private` says it should not be or the other way round (the run names every field that differs). An update made when fewer than `renew-days` days of its term are left renews the app too, in the same message;
    - **renew** — it is unchanged but fewer than `renew-days` days of its term are left;
    - **none** — it is unchanged with enough of its term left. Nothing is planned or paid.
 3. Prices it, and writes the decision, the price and the payer's balance to the job summary.
@@ -61,18 +61,18 @@ Both are masked in the log. Store them as repository secrets.
 
 ## Inputs
 
-| Input                                                            | Default             |                                                                              |
-| ---------------------------------------------------------------- | ------------------- | ---------------------------------------------------------------------------- |
-| `spec`                                                           | `spec.json`         | The specification document.                                                  |
-| `owner-key`                                                      |                     | Required.                                                                    |
-| `payment-key`                                                    |                     | Required.                                                                    |
-| `mode`                                                           | `plan`              | `plan` spends nothing; `deploy` pays.                                        |
-| `max-flux`                                                       |                     | The most FLUX one deployment may cost, fee included. Required to deploy.     |
-| `renew-days`                                                     | `7`                 | Renew an unchanged app once fewer days than this are left. `0` never renews. |
-| `private`                                                        | `false`             | Seal the specification so only ArcaneOS nodes can read it.                   |
-| `wait-minutes`                                                   | `0`                 | Minutes to wait, after paying, for the app to be accepted and running.       |
-| `chain`                                                          | `main`              | `main`, `testnet` or `labnet`.                                               |
-| `api-url`, `node-url`, `explorer-urls`, `stats-url`, `rates-url` | mainnet's on `main` | The endpoints to use; required on another chain.                             |
+| Input                                                            | Default             |                                                                                                                           |
+| ---------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `spec`                                                           | `spec.json`         | The specification document.                                                                                               |
+| `owner-key`                                                      |                     | Required.                                                                                                                 |
+| `payment-key`                                                    |                     | Required.                                                                                                                 |
+| `mode`                                                           | `plan`              | `plan` spends nothing; `deploy` pays.                                                                                     |
+| `max-flux`                                                       |                     | The most FLUX one deployment may cost, fee included. Required to deploy.                                                  |
+| `renew-days`                                                     | `7`                 | Renew the app once fewer days than this are left, by an update made then or by submitting it unchanged. `0` never renews. |
+| `private`                                                        | `false`             | Seal the specification so only ArcaneOS nodes can read it.                                                                |
+| `wait-minutes`                                                   | `0`                 | Minutes to wait, after paying, for the app to be accepted and running.                                                    |
+| `chain`                                                          | `main`              | `main`, `testnet` or `labnet`.                                                                                            |
+| `api-url`, `node-url`, `explorer-urls`, `stats-url`, `rates-url` | mainnet's on `main` | The endpoints to use; required on another chain.                                                                          |
 
 ## Outputs
 
@@ -82,10 +82,6 @@ Both are masked in the log. Store them as repository secrets.
 | `txid`         | The payment transaction (deploy mode).          |
 | `message-hash` | The signed specification message (deploy mode). |
 | `paid-flux`    | FLUX paid (deploy mode).                        |
-
-## Not supported yet
-
-- Version 9 specifications: flux-cloud deploys versions 1 to 8.
 
 ## Development
 

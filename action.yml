@@ -6,7 +6,7 @@ branding:
   color: blue
 inputs:
   spec:
-    description: Path to the app specification document (versions 1 to 8).
+    description: Path to the app specification document (versions 1 to 9).
     default: spec.json
   owner-key:
     description: WIF private key of the app owner's Flux ID. Store it as a repository secret.
@@ -20,10 +20,10 @@ inputs:
   max-flux:
     description: The most FLUX one deployment may cost, fee included. Required to deploy; above it nothing is paid.
   renew-days:
-    description: Renew an unchanged app once fewer days than this are left of its term. Every renewal restarts the app on every instance.
+    description: Renew the app once fewer days than this are left of its term; an update made then renews it too. Every renewal restarts the app on every instance.
     default: '7'
   private:
-    description: Seal the specification so only ArcaneOS nodes can read it (a private v8 app).
+    description: Seal the specification so only ArcaneOS nodes can read it (a private app).
     default: 'false'
   wait-minutes:
     description: Minutes to wait for the app to be accepted and running after paying; 0 waits for nothing.

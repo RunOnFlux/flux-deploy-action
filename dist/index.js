@@ -47631,7 +47631,9 @@ function readInputs(read) {
  *
  * Every update restarts the app on every instance, changed or not, so an
  * unchanged app is renewed only once fewer than `renewDays` days of its term
- * are left.
+ * are left. A changed app updated inside that window is renewed by the same
+ * message (`renews`), so the change and the new term cost one message, one
+ * payment and one restart.
  */
 const DAY_SECONDS = 86400;
 /** The paths at which two canonical documents differ, in document order. */
@@ -47653,9 +47655,9 @@ function decide({ local, published, sealed, secondsLeft, renewDays, }) {
         ...(sealed.local === sealed.published ? [] : ['private']),
         ...differences(published, local),
     ];
-    if (changes.length > 0)
-        return { kind: 'update', changes };
     const daysLeft = Math.floor((secondsLeft ?? 0) / DAY_SECONDS);
+    if (changes.length > 0)
+        return { kind: 'update', changes, daysLeft, renews: daysLeft < renewDays };
     return daysLeft < renewDays ? { kind: 'renew', daysLeft } : { kind: 'unchanged', daysLeft };
 }
 
@@ -47673,7 +47675,7 @@ function decide({ local, published, sealed, secondsLeft, renewDays, }) {
 
 
 /** The highest spec version flux-cloud deploys. */
-const LATEST_DEPLOYABLE_VERSION = 8;
+const LATEST_DEPLOYABLE_VERSION = 9;
 function settingsFor(inputs, cloud) {
     const chain = src/* Chain */.sWk.named(inputs.chain);
     const mainnet = inputs.chain === 'main' ? cloud.MAINNET_ENDPOINTS : null;
@@ -47699,17 +47701,23 @@ function describe(error) {
     }
     return error instanceof Error ? error.message : String(error);
 }
-/** flux-spec's canonical form of a document to deploy, owned by `owner`, judged at `height`. */
-function localCanonical(doc, owner, chain, height) {
+/**
+ * flux-spec's canonical form of a document to deploy, owned by `owner`, judged
+ * at `height`: a private one under the private rules, as an OpenedSpec.
+ */
+function localCanonical(doc, owner, chain, height, isPrivate) {
+    const blob = { ...doc, owner };
+    const context = { purpose: src/* ValidationPurpose */.G0z.REGISTRATION, chain, height };
+    if (isPrivate)
+        return src/* OpenedSpec */.Vdr.fromSubmission(blob, context).toCanonical() ?? {};
     const VersionClass = src/* FluxAppSpecBase */.vmA.getVersionClass(doc.version);
     if (!VersionClass)
         throw new Error(`flux-spec has no class for spec version ${doc.version}.`);
-    const spec = VersionClass.fromSubmission({ ...doc, owner }, { purpose: src/* ValidationPurpose */.G0z.REGISTRATION, chain, height });
-    return spec.toCanonical() ?? {};
+    return VersionClass.fromSubmission(blob, context).toCanonical() ?? {};
 }
 async function decideFor(doc, owner, published, inputs, settings, cloud, log) {
     const tip = await cloud.chainTip(cloud.api(settings));
-    const local = localCanonical(doc, owner.fluxId, settings.chain, tip.height);
+    const local = localCanonical(doc, owner.fluxId, settings.chain, tip.height, inputs.private);
     if (!published) {
         return decide({
             local,
@@ -47734,7 +47742,9 @@ function summariseDecision(decision) {
         case 'register':
             return 'Register: no app of this name is published.';
         case 'update':
-            return `Update: ${decision.changes.length} field(s) differ from the published specification.`;
+            return decision.renews
+                ? `Update and renew: ${decision.changes.length} field(s) differ from the published specification, ${decision.daysLeft} day(s) of its term left.`
+                : `Update: ${decision.changes.length} field(s) differ from the published specification.`;
         case 'renew':
             return `Renew: unchanged, ${decision.daysLeft} day(s) of its term left.`;
         default:
@@ -47772,6 +47782,7 @@ async function run({ core, cloud, read = (path) => (0,promises_namespaceObject.r
         }
         const planned = await cloud.plan(settings, signers, doc, {
             private: inputs.private,
+            extend: decision.kind === 'renew' || (decision.kind === 'update' && decision.renews),
             log: (m) => core.info(m),
         });
         const overCap = inputs.maxFlux !== null && planned.requiredFlux > inputs.maxFlux;

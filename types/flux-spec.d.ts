@@ -36,6 +36,15 @@ declare module '@runonflux/flux-spec' {
   export const FluxAppSpecBase: {
     getVersionClass(version: number): AppSpecClass | undefined;
   };
+
+  /** A private app's spec, readable, with no wire form. */
+  export const OpenedSpec: {
+    /** Validate a new private spec under the private rules. */
+    fromSubmission(
+      blob: object,
+      context: { purpose: string; chain: Chain; height?: number },
+    ): AppSpec;
+  };
 }
 
 declare module '@runonflux/flux-spec-backend' {

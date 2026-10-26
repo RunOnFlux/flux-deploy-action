@@ -4,12 +4,14 @@
  *
  * Every update restarts the app on every instance, changed or not, so an
  * unchanged app is renewed only once fewer than `renewDays` days of its term
- * are left.
+ * are left. A changed app updated inside that window is renewed by the same
+ * message (`renews`), so the change and the new term cost one message, one
+ * payment and one restart.
  */
 
 export type Decision =
   | { kind: 'register' }
-  | { kind: 'update'; changes: string[] }
+  | { kind: 'update'; changes: string[]; daysLeft: number; renews: boolean }
   | { kind: 'renew'; daysLeft: number }
   | { kind: 'unchanged'; daysLeft: number };
 
@@ -53,7 +55,8 @@ export function decide({
     ...(sealed.local === sealed.published ? [] : ['private']),
     ...differences(published, local),
   ];
-  if (changes.length > 0) return { kind: 'update', changes };
   const daysLeft = Math.floor((secondsLeft ?? 0) / DAY_SECONDS);
+  if (changes.length > 0)
+    return { kind: 'update', changes, daysLeft, renews: daysLeft < renewDays };
   return daysLeft < renewDays ? { kind: 'renew', daysLeft } : { kind: 'unchanged', daysLeft };
 }

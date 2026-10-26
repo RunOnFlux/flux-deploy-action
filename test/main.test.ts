@@ -51,6 +51,39 @@ function v8App(over: Record<string, unknown> = {}): SpecDocument {
   } as SpecDocument;
 }
 
+function v9App(over: Record<string, unknown> = {}): SpecDocument {
+  return {
+    version: 9,
+    name: 'demo9',
+    description: 'demo on Flux',
+    owner: OWNER.zelid,
+    instances: 3,
+    ttl: 2_592_000,
+    components: {
+      web: {
+        name: 'web',
+        description: 'Web server',
+        image: 'nginx:latest',
+        cpu: 0.5,
+        memory: 300,
+        persistentStorage: {
+          sizeGb: 5,
+          mounts: { '/data': { source: 'data', destination: '/data' } },
+          sync: null,
+        },
+        ports: { http: { containerPort: 80, hostPort: 31000 } },
+        rootFsGb: 2,
+      },
+    },
+    contacts: { email: ['ops@example.com'], storageRef: null },
+    ...over,
+  } as unknown as SpecDocument;
+}
+
+/** The options a run planned its one deployment with. */
+const planOptions = (calls: Record<string, unknown[][]>) =>
+  calls.plan![0]![3] as { private?: boolean; extend?: boolean };
+
 const published = (over: Record<string, unknown> = {}): PublishedSpec =>
   ({ ...v8App(over), hash: 'a'.repeat(64), height: HEIGHT }) as PublishedSpec;
 
@@ -173,6 +206,7 @@ test('renews an unchanged app near the end of its term by submitting it again', 
   assert.deepEqual(failed, []);
   assert.equal(outputs.action, 'renew');
   assert.equal((calls.plan![0]![2] as SpecDocument).name, 'demo');
+  assert.equal(planOptions(calls).extend, true, 'a renewal buys a new term');
   assert.equal(calls.execute!.length, 1);
   assert.equal(outputs.txid, 't'.repeat(64));
   assert.equal(outputs['message-hash'], 'm'.repeat(64));
@@ -189,7 +223,51 @@ test('updates a changed app, naming what changed, and in plan mode pays nothing'
     'the summary names the change',
   );
   assert.equal(calls.plan!.length, 1);
+  assert.equal(planOptions(calls).extend, false, 'with enough of its term left it is not renewed');
   assert.equal(calls.execute!.length, 0);
+});
+
+test('updates a changed app near the end of its term and renews it in the same message', async () => {
+  const { core, outputs, failed, written } = fakeCore(KEYS);
+  const { cloud, calls } = fakeCloud({
+    current: published(),
+    tipHeight: HEIGHT + MONTH_BLOCKS - 5 * DAY_BLOCKS,
+  });
+  await run({ core, cloud, read: read(v8App({ instances: 5 })) });
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.action, 'update');
+  assert.equal(planOptions(calls).extend, true);
+  assert.ok(written.some((line) => line.startsWith('Update and renew')));
+});
+
+test('updates and renews a v9 app near the end of its term', async () => {
+  const { core, outputs, failed } = fakeCore(KEYS);
+  const fiveDaysLeft = 1_790_000_000 - (2_592_000 - 5 * 86_400);
+  const { cloud, calls } = fakeCloud({
+    current: {
+      ...v9App(),
+      hash: 'a'.repeat(64),
+      height: HEIGHT,
+      registeredAt: fiveDaysLeft,
+    } as PublishedSpec,
+  });
+  await run({ core, cloud, read: read(v9App({ instances: 5 })) });
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.action, 'update');
+  assert.equal(planOptions(calls).extend, true);
+});
+
+test('judges a private specification by the private rules, which allow what may only travel sealed', async () => {
+  const { core, outputs, failed } = fakeCore({ ...KEYS, private: 'true' });
+  const withRegistryLogin = v9App();
+  (
+    withRegistryLogin as unknown as { components: { web: Record<string, unknown> } }
+  ).components.web.imageAuth = 'registryuser:hunter2';
+  const { cloud, calls } = fakeCloud();
+  await run({ core, cloud, read: read(withRegistryLogin) });
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.action, 'register');
+  assert.equal(planOptions(calls).private, true);
 });
 
 test('registers a new app', async () => {
@@ -234,10 +312,10 @@ test('waits for the app when asked, against the message it replaces', async () =
   });
 });
 
-test('refuses a v9 specification, which flux-cloud cannot deploy', async () => {
+test('refuses a specification of a version flux-cloud cannot deploy', async () => {
   const { core, failed } = fakeCore(KEYS);
-  await run({ core, cloud: fakeCloud().cloud, read: read({ ...v8App(), version: 9 }) });
-  assert.match(failed[0] ?? '', /version 9 specification; this action deploys versions 1 to 8/);
+  await run({ core, cloud: fakeCloud().cloud, read: read({ ...v8App(), version: 10 }) });
+  assert.match(failed[0] ?? '', /version 10 specification; this action deploys versions 1 to 9/);
 });
 
 test('refuses an app another owner holds', async () => {

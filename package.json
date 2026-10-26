@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "ncc build src/index.ts -o dist --license licenses.txt --target es2022",
+    "build": "ncc build src/index.ts -o dist --license licenses.txt --target es2022 --external secp256k1",
     "type-check": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",

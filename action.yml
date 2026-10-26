@@ -1,0 +1,55 @@
+name: Flux Deploy
+description: Deploy a Flux app specification to the Flux network, keep the app current, and renew it before its term ends.
+author: RunOnFlux
+branding:
+  icon: upload-cloud
+  color: blue
+inputs:
+  spec:
+    description: Path to the app specification document (versions 1 to 8).
+    default: spec.json
+  owner-key:
+    description: WIF private key of the app owner's Flux ID. Store it as a repository secret.
+    required: true
+  payment-key:
+    description: WIF private key of the address that pays. Store it as a repository secret.
+    required: true
+  mode:
+    description: plan prices the deployment and spends nothing; deploy signs, broadcasts and pays.
+    default: plan
+  max-flux:
+    description: The most FLUX one deployment may cost, fee included. Required to deploy; above it nothing is paid.
+  renew-days:
+    description: Renew an unchanged app once fewer days than this are left of its term. Every renewal restarts the app on every instance.
+    default: '7'
+  private:
+    description: Seal the specification so only ArcaneOS nodes can read it (a private v8 app).
+    default: 'false'
+  wait-minutes:
+    description: Minutes to wait for the app to be accepted and running after paying; 0 waits for nothing.
+    default: '0'
+  chain:
+    description: The chain whose rules the specification is judged and paid by — main, testnet or labnet.
+    default: main
+  api-url:
+    description: FluxOS API to use. Defaults to mainnet's on chain main.
+  node-url:
+    description: A specific FluxOS node to register through.
+  explorer-urls:
+    description: Comma-separated Insight explorers. Defaults to mainnet's on chain main.
+  stats-url:
+    description: Flux stats endpoint. Defaults to mainnet's on chain main.
+  rates-url:
+    description: Flux rates endpoint. Defaults to mainnet's on chain main.
+outputs:
+  action:
+    description: register, update, renew, or none when the app is published unchanged with enough of its term left.
+  txid:
+    description: The payment transaction, in deploy mode.
+  message-hash:
+    description: The hash of the signed specification message, in deploy mode.
+  paid-flux:
+    description: FLUX paid, in deploy mode.
+runs:
+  using: node24
+  main: dist/index.js

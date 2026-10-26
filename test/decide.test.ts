@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { decide, differences } from '../src/decide.js';
+
+const DAY = 86400;
+const app = { name: 'a', instances: 3, compose: [{ cpu: 1, ports: [31000] }] };
+
+test('registers a specification no app of its name is published under', () => {
+  assert.deepEqual(decide({ local: app, published: null, secondsLeft: null, renewDays: 7 }), {
+    kind: 'register',
+  });
+});
+
+test('updates an app whose published specification differs, naming every difference', () => {
+  const local = { ...app, instances: 5, compose: [{ cpu: 2, ports: [31000] }] };
+  assert.deepEqual(decide({ local, published: app, secondsLeft: 30 * DAY, renewDays: 7 }), {
+    kind: 'update',
+    changes: ['instances', 'compose[0].cpu'],
+  });
+});
+
+test('renews an unchanged app with fewer days left than asked, and leaves one with more alone', () => {
+  assert.deepEqual(
+    decide({ local: app, published: app, secondsLeft: 6 * DAY + 100, renewDays: 7 }),
+    {
+      kind: 'renew',
+      daysLeft: 6,
+    },
+  );
+  assert.deepEqual(decide({ local: app, published: app, secondsLeft: 7 * DAY, renewDays: 7 }), {
+    kind: 'unchanged',
+    daysLeft: 7,
+  });
+});
+
+test('renews an unchanged app whose term has ended', () => {
+  assert.equal(decide({ local: app, published: app, secondsLeft: 0, renewDays: 7 }).kind, 'renew');
+});
+
+test('a renew-days of 0 never renews', () => {
+  assert.equal(
+    decide({ local: app, published: app, secondsLeft: 0, renewDays: 0 }).kind,
+    'unchanged',
+  );
+});
+
+test('differences names an added, a removed and a resized field', () => {
+  assert.deepEqual(differences({ a: 1, b: [1, 2] }, { b: [1], c: 3 }), ['a', 'b', 'c']);
+  assert.deepEqual(differences({ a: { b: 1 } }, { a: { b: 1 } }), []);
+  assert.deepEqual(differences(1, 2), ['(document)']);
+});

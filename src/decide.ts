@@ -1,0 +1,48 @@
+/**
+ * What a run does with a specification: register it, update the app with it,
+ * renew the app with it unchanged, or nothing.
+ *
+ * Every update restarts the app on every instance, changed or not, so an
+ * unchanged app is renewed only once fewer than `renewDays` days of its term
+ * are left.
+ */
+
+export type Decision =
+  | { kind: 'register' }
+  | { kind: 'update'; changes: string[] }
+  | { kind: 'renew'; daysLeft: number }
+  | { kind: 'unchanged'; daysLeft: number };
+
+export interface DecisionInput {
+  /** flux-spec's canonical form of the specification to deploy. */
+  local: Record<string, unknown>;
+  /** flux-spec's canonical form of the published specification; null when none is. */
+  published: Record<string, unknown> | null;
+  /** Seconds left of the published app's term. */
+  secondsLeft: number | null;
+  renewDays: number;
+}
+
+const DAY_SECONDS = 86400;
+
+/** The paths at which two canonical documents differ, in document order. */
+export function differences(a: unknown, b: unknown, path = ''): string[] {
+  const isRecord = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (isRecord(a) && isRecord(b)) {
+    const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])];
+    return keys.flatMap((key) => differences(a[key], b[key], path ? `${path}.${key}` : key));
+  }
+  if (Array.isArray(a) && Array.isArray(b) && a.length === b.length) {
+    return a.flatMap((item, i) => differences(item, b[i], `${path}[${i}]`));
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? [] : [path || '(document)'];
+}
+
+export function decide({ local, published, secondsLeft, renewDays }: DecisionInput): Decision {
+  if (published === null) return { kind: 'register' };
+  const changes = differences(published, local);
+  if (changes.length > 0) return { kind: 'update', changes };
+  const daysLeft = Math.floor((secondsLeft ?? 0) / DAY_SECONDS);
+  return daysLeft < renewDays ? { kind: 'renew', daysLeft } : { kind: 'unchanged', daysLeft };
+}

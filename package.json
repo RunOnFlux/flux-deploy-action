@@ -1,0 +1,41 @@
+{
+  "name": "flux-deploy-action",
+  "version": "0.1.0",
+  "private": true,
+  "description": "GitHub Action: deploy a Flux app specification to the Flux network, keep it current, and renew it before its term ends.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "ncc build src/index.ts -o dist --license licenses.txt --target es2022",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "node --test --import tsx test/*.test.ts",
+    "check:dist": "yarn build && git diff --exit-code -- dist"
+  },
+  "dependencies": {
+    "@actions/core": "3.0.1",
+    "@runonflux/flux-cloud": "link:../flux-cloud",
+    "@runonflux/flux-spec": "link:../flux-spec/packages/spec",
+    "@runonflux/flux-spec-backend": "link:../flux-spec/packages/spec-backend"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "24.13.4",
+    "@vercel/ncc": "0.45.0",
+    "eslint": "10.10.0",
+    "eslint-config-prettier": "10.1.8",
+    "prettier": "3.9.6",
+    "tsx": "4.23.13",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.70.0"
+  },
+  "resolutions": {
+    "@runonflux/flux-spec": "link:../flux-spec/packages/spec",
+    "@runonflux/flux-region-map": "link:../flux-spec/packages/region-map"
+  }
+}

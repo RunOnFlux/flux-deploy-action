@@ -47522,7 +47522,7 @@ function escapeJsonPtr(str) {
 
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2601);
-/* harmony import */ var _runonflux_flux_cloud__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9930);
+/* harmony import */ var _runonflux_flux_cloud__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(571);
 /* harmony import */ var _main_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(4375);
 
 
@@ -47646,10 +47646,13 @@ function differences(a, b, path = '') {
     }
     return JSON.stringify(a) === JSON.stringify(b) ? [] : [path || '(document)'];
 }
-function decide({ local, published, secondsLeft, renewDays }) {
+function decide({ local, published, sealed, secondsLeft, renewDays, }) {
     if (published === null)
         return { kind: 'register' };
-    const changes = differences(published, local);
+    const changes = [
+        ...(sealed.local === sealed.published ? [] : ['private']),
+        ...differences(published, local),
+    ];
     if (changes.length > 0)
         return { kind: 'update', changes };
     const daysLeft = Math.floor((secondsLeft ?? 0) / DAY_SECONDS);
@@ -47704,18 +47707,24 @@ function localCanonical(doc, owner, chain, height) {
     const spec = VersionClass.fromSubmission({ ...doc, owner }, { purpose: src/* ValidationPurpose */.G0z.REGISTRATION, chain, height });
     return spec.toCanonical() ?? {};
 }
-async function decideFor(doc, owner, published, inputs, settings, cloud) {
+async function decideFor(doc, owner, published, inputs, settings, cloud, log) {
     const tip = await cloud.chainTip(cloud.api(settings));
-    const local = localCanonical(doc, owner, settings.chain, tip.height);
-    if (!published)
-        return decide({ local, published: null, secondsLeft: null, renewDays: inputs.renewDays });
-    const registered = spec_backend_src/* RegisteredSpec */.uZ.deserialize(published, { chain: settings.chain });
-    if (registered.isEncrypted) {
-        throw new Error(`${doc.name} is published sealed; comparing a private app with its specification is not supported yet.`);
+    const local = localCanonical(doc, owner.fluxId, settings.chain, tip.height);
+    if (!published) {
+        return decide({
+            local,
+            published: null,
+            sealed: { local: inputs.private, published: false },
+            secondsLeft: null,
+            renewDays: inputs.renewDays,
+        });
     }
+    const registered = spec_backend_src/* RegisteredSpec */.uZ.deserialize(published, { chain: settings.chain });
+    const readable = await cloud.openPublishedSpec(settings, owner, published, log);
     return decide({
         local,
-        published: registered.spec.toCanonical() ?? {},
+        published: readable.toCanonical() ?? {},
+        sealed: { local: inputs.private, published: registered.isEncrypted },
         secondsLeft: registered.remainingSeconds(tip.time, tip.height),
         renewDays: inputs.renewDays,
     });
@@ -47750,7 +47759,7 @@ async function run({ core, cloud, read = (path) => (0,promises_namespaceObject.r
         if (published && published.owner !== signers.owner.fluxId) {
             throw new Error(`${doc.name} is registered by ${published.owner}, not by this owner key.`);
         }
-        const decision = await decideFor(doc, signers.owner.fluxId, published, inputs, settings, cloud);
+        const decision = await decideFor(doc, signers.owner, published, inputs, settings, cloud, (m) => core.info(m));
         core.info(summariseDecision(decision));
         core.setOutput('action', decision.kind === 'unchanged' ? 'none' : decision.kind);
         const summary = core.summary.addHeading(`Flux deployment of ${doc.name}`, 2);
@@ -49040,7 +49049,7 @@ module.exports = {
 
 /***/ }),
 
-/***/ 9930:
+/***/ 571:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 // ESM COMPAT FLAG
@@ -49073,6 +49082,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   explorer: () => (/* reexport */ explorer),
   fetchFluxUsdRate: () => (/* reexport */ fetchFluxUsdRate),
   fetchPrivateSpec: () => (/* reexport */ fetchPrivateSpec),
+  fetchSpecView: () => (/* reexport */ fetchSpecView),
   fetchUsdRates: () => (/* reexport */ fetchUsdRates),
   findHealthyNodes: () => (/* reexport */ findHealthyNodes),
   generateIdentity: () => (/* reexport */ generateIdentity),
@@ -49081,6 +49091,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   listNodeEndpoints: () => (/* reexport */ listNodeEndpoints),
   monthsOf: () => (/* reexport */ monthsOf),
   nodeHealth: () => (/* reexport */ nodeHealth),
+  openPublishedSpec: () => (/* reexport */ openPublishedSpec),
   ownerSignerFromWif: () => (/* reexport */ ownerSignerFromWif),
   paymentSignerFromWif: () => (/* reexport */ paymentSignerFromWif),
   plan: () => (/* reexport */ plan),
@@ -49286,12 +49297,8886 @@ function assertBytes(fields) {
   }
 }
 
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/errors.js
+/**
+ * The base error class of hpke-js.
+ * @group Errors
+ */
+class HpkeError extends Error {
+    constructor(e) {
+        let message;
+        if (e instanceof Error) {
+            message = e.message;
+        }
+        else if (typeof e === "string") {
+            message = e;
+        }
+        else {
+            message = "";
+        }
+        super(message);
+        this.name = this.constructor.name;
+    }
+}
+/**
+ * Invalid parameter.
+ * @group Errors
+ */
+class errors_InvalidParamError extends HpkeError {
+}
+/**
+ * KEM input or output validation failure.
+ * @group Errors
+ */
+class errors_ValidationError extends (/* unused pure expression or super */ null && (HpkeError)) {
+}
+/**
+ * Public or private key serialization failure.
+ * @group Errors
+ */
+class errors_SerializeError extends HpkeError {
+}
+/**
+ * Public or private key deserialization failure.
+ * @group Errors
+ */
+class errors_DeserializeError extends HpkeError {
+}
+/**
+ * encap() failure.
+ * @group Errors
+ */
+class EncapError extends HpkeError {
+}
+/**
+ * decap() failure.
+ * @group Errors
+ */
+class DecapError extends HpkeError {
+}
+/**
+ * Secret export failure.
+ * @group Errors
+ */
+class ExportError extends HpkeError {
+}
+/**
+ * seal() failure.
+ * @group Errors
+ */
+class SealError extends HpkeError {
+}
+/**
+ * open() failure.
+ * @group Errors
+ */
+class OpenError extends HpkeError {
+}
+/**
+ * Sequence number overflow on the encryption context.
+ * @group Errors
+ */
+class MessageLimitReachedError extends HpkeError {
+}
+/**
+ * Key pair derivation failure.
+ * @group Errors
+ */
+class errors_DeriveKeyPairError extends HpkeError {
+}
+/**
+ * Not supported failure.
+ * @group Errors
+ */
+class errors_NotSupportedError extends HpkeError {
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/_dnt.shims.js
+const dntGlobals = {};
+const dntGlobalThis = createMergeProxy(globalThis, dntGlobals);
+function createMergeProxy(baseObj, extObj) {
+    return new Proxy(baseObj, {
+        get(_target, prop, _receiver) {
+            if (prop in extObj) {
+                return extObj[prop];
+            }
+            else {
+                return baseObj[prop];
+            }
+        },
+        set(_target, prop, value) {
+            if (prop in extObj) {
+                delete extObj[prop];
+            }
+            baseObj[prop] = value;
+            return true;
+        },
+        deleteProperty(_target, prop) {
+            let success = false;
+            if (prop in extObj) {
+                delete extObj[prop];
+                success = true;
+            }
+            if (prop in baseObj) {
+                delete baseObj[prop];
+                success = true;
+            }
+            return success;
+        },
+        ownKeys(_target) {
+            const baseKeys = Reflect.ownKeys(baseObj);
+            const extKeys = Reflect.ownKeys(extObj);
+            const extKeysSet = new Set(extKeys);
+            return [...baseKeys.filter((k) => !extKeysSet.has(k)), ...extKeys];
+        },
+        defineProperty(_target, prop, desc) {
+            if (prop in extObj) {
+                delete extObj[prop];
+            }
+            Reflect.defineProperty(baseObj, prop, desc);
+            return true;
+        },
+        getOwnPropertyDescriptor(_target, prop) {
+            if (prop in extObj) {
+                return Reflect.getOwnPropertyDescriptor(extObj, prop);
+            }
+            else {
+                return Reflect.getOwnPropertyDescriptor(baseObj, prop);
+            }
+        },
+        has(_target, prop) {
+            return prop in extObj || prop in baseObj;
+        },
+    });
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/algorithm.js
+
+
+async function loadSubtleCrypto() {
+    if (dntGlobalThis !== undefined && globalThis.crypto !== undefined) {
+        // Browsers, Node.js >= v19, Cloudflare Workers, Bun, etc.
+        return globalThis.crypto.subtle;
+    }
+    // Node.js <= v18
+    try {
+        // @ts-ignore: to ignore "crypto"
+        const { webcrypto } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6982, 19)); // node:crypto
+        return webcrypto.subtle;
+    }
+    catch (e) {
+        throw new errors_NotSupportedError(e);
+    }
+}
+class NativeAlgorithm {
+    constructor() {
+        Object.defineProperty(this, "_api", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: undefined
+        });
+    }
+    async _setup() {
+        if (this._api !== undefined) {
+            return;
+        }
+        this._api = await loadSubtleCrypto();
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/identifiers.js
+/**
+ * The supported HPKE modes.
+ */
+const Mode = {
+    Base: 0x00,
+    Psk: 0x01,
+    Auth: 0x02,
+    AuthPsk: 0x03,
+};
+/**
+ * The supported Key Encapsulation Mechanism (KEM) identifiers.
+ */
+const identifiers_KemId = {
+    NotAssigned: 0x0000,
+    DhkemP256HkdfSha256: 0x0010,
+    DhkemP384HkdfSha384: 0x0011,
+    DhkemP521HkdfSha512: 0x0012,
+    DhkemSecp256k1HkdfSha256: 0x0013,
+    DhkemX25519HkdfSha256: 0x0020,
+    DhkemX448HkdfSha512: 0x0021,
+    HybridkemX25519Kyber768: 0x0030,
+    MlKem512: 0x0040,
+    MlKem768: 0x0041,
+    MlKem1024: 0x0042,
+    XWing: 0x647a,
+};
+/**
+ * The supported Key Derivation Function (KDF) identifiers.
+ */
+const KdfId = {
+    HkdfSha256: 0x0001,
+    HkdfSha384: 0x0002,
+    HkdfSha512: 0x0003,
+    Sha3256: 0x0004,
+    Sha3384: 0x0005,
+    Sha3512: 0x0006,
+    Shake128: 0x0010,
+    Shake256: 0x0011,
+    TurboShake128: 0x0012,
+    TurboShake256: 0x0013,
+};
+/**
+ * The supported Authenticated Encryption with Associated Data (AEAD) identifiers.
+ */
+const identifiers_AeadId = {
+    Aes128Gcm: 0x0001,
+    Aes256Gcm: 0x0002,
+    Chacha20Poly1305: 0x0003,
+    ExportOnly: 0xFFFF,
+};
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/consts.js
+// The input length limit (psk, psk_id, info, exporter_context, ikm).
+const INPUT_LENGTH_LIMIT = 8192;
+const INFO_LENGTH_LIMIT = 268435456;
+// The minimum length of a PSK.
+const MINIMUM_PSK_LENGTH = 32;
+// b""
+const consts_EMPTY = /* @__PURE__ */ new Uint8Array(0);
+// Common BigInt constants
+const consts_N_0 = 0n;
+const consts_N_1 = 1n;
+const consts_N_2 = 2n;
+const N_7 = 7n;
+const N_32 = 32n;
+const N_256 = 256n;
+const N_0x71 = 0x71n;
+const BYTE_TO_BIGINT_256 = /* @__PURE__ */ (() => {
+    const out = new Array(256);
+    let i = 0;
+    let value = 0n;
+    while (i < 256) {
+        out[i] = value;
+        i++;
+        value += 1n;
+    }
+    return out;
+})();
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/interfaces/kemInterface.js
+// b"KEM"
+const kemInterface_SUITE_ID_HEADER_KEM = /* @__PURE__ */ new Uint8Array([
+    75,
+    69,
+    77,
+    0,
+    0,
+]);
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/kdfs/hkdf.js
+
+
+
+
+// b"HPKE-v1"
+const HPKE_VERSION = /* @__PURE__ */ new Uint8Array([
+    72,
+    80,
+    75,
+    69,
+    45,
+    118,
+    49,
+]);
+function toUint8Array(input) {
+    return new Uint8Array(hkdf_toArrayBuffer(input));
+}
+function hkdf_toArrayBuffer(input) {
+    if (input instanceof ArrayBuffer) {
+        return input;
+    }
+    if (ArrayBuffer.isView(input)) {
+        return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+            .slice().buffer;
+    }
+    return new Uint8Array(input).slice().buffer;
+}
+class HkdfNative extends NativeAlgorithm {
+    constructor() {
+        super();
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: KdfId.HkdfSha256
+        });
+        Object.defineProperty(this, "hashSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "_suiteId", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: consts_EMPTY
+        });
+        Object.defineProperty(this, "algHash", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: {
+                name: "HMAC",
+                hash: "SHA-256",
+                length: 256,
+            }
+        });
+    }
+    init(suiteId) {
+        this._suiteId = suiteId;
+    }
+    buildLabeledIkm(label, ikm) {
+        this._checkInit();
+        const ret = new Uint8Array(7 + this._suiteId.byteLength + label.byteLength + ikm.byteLength);
+        ret.set(HPKE_VERSION, 0);
+        ret.set(this._suiteId, 7);
+        ret.set(label, 7 + this._suiteId.byteLength);
+        ret.set(ikm, 7 + this._suiteId.byteLength + label.byteLength);
+        return ret;
+    }
+    buildLabeledInfo(label, info, len) {
+        this._checkInit();
+        const ret = new Uint8Array(9 + this._suiteId.byteLength + label.byteLength + info.byteLength);
+        ret.set(new Uint8Array([0, len]), 0);
+        ret.set(HPKE_VERSION, 2);
+        ret.set(this._suiteId, 9);
+        ret.set(label, 9 + this._suiteId.byteLength);
+        ret.set(info, 9 + this._suiteId.byteLength + label.byteLength);
+        return ret;
+    }
+    async extract(salt, ikm) {
+        await this._setup();
+        const saltBuf = salt.byteLength === 0
+            ? new ArrayBuffer(this.hashSize)
+            : hkdf_toArrayBuffer(salt);
+        if (saltBuf.byteLength !== this.hashSize) {
+            throw new errors_InvalidParamError("The salt length must be the same as the hashSize");
+        }
+        const ikmBuf = hkdf_toArrayBuffer(ikm);
+        const key = await this._api.importKey("raw", saltBuf, this.algHash, false, [
+            "sign",
+        ]);
+        return await this._api.sign("HMAC", key, ikmBuf);
+    }
+    async expand(prk, info, len) {
+        await this._setup();
+        const prkBuf = hkdf_toArrayBuffer(prk);
+        const key = await this._api.importKey("raw", prkBuf, this.algHash, false, [
+            "sign",
+        ]);
+        const okm = new ArrayBuffer(len);
+        const okmBytes = new Uint8Array(okm);
+        let prev = consts_EMPTY;
+        const mid = toUint8Array(info);
+        const tail = new Uint8Array(1);
+        if (len > 255 * this.hashSize) {
+            throw new Error("Entropy limit reached");
+        }
+        const tmp = new Uint8Array(this.hashSize + mid.length + 1);
+        for (let i = 1, cur = 0; cur < okmBytes.length; i++) {
+            tail[0] = i;
+            tmp.set(prev, 0);
+            tmp.set(mid, prev.length);
+            tmp.set(tail, prev.length + mid.length);
+            prev = new Uint8Array(await this._api.sign("HMAC", key, tmp.slice(0, prev.length + mid.length + 1)));
+            if (okmBytes.length - cur >= prev.length) {
+                okmBytes.set(prev, cur);
+                cur += prev.length;
+            }
+            else {
+                okmBytes.set(prev.slice(0, okmBytes.length - cur), cur);
+                cur += okmBytes.length - cur;
+            }
+        }
+        return okm;
+    }
+    async extractAndExpand(salt, ikm, info, len) {
+        await this._setup();
+        const ikmBuf = hkdf_toArrayBuffer(ikm);
+        const baseKey = await this._api.importKey("raw", ikmBuf, "HKDF", false, ["deriveBits"]);
+        return await this._api.deriveBits({
+            name: "HKDF",
+            hash: this.algHash.hash,
+            salt: hkdf_toArrayBuffer(salt),
+            info: hkdf_toArrayBuffer(info),
+        }, baseKey, len * 8);
+    }
+    async labeledExtract(salt, label, ikm) {
+        return await this.extract(salt, this.buildLabeledIkm(label, ikm));
+    }
+    async labeledExpand(prk, label, info, len) {
+        return await this.expand(prk, this.buildLabeledInfo(label, info, len), len);
+    }
+    _checkInit() {
+        if (this._suiteId === consts_EMPTY) {
+            throw new Error("Not initialized. Call init()");
+        }
+    }
+}
+class HkdfSha256Native extends HkdfNative {
+    constructor() {
+        super(...arguments);
+        /** KdfId.HkdfSha256 (0x0001) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: KdfId.HkdfSha256
+        });
+        /** 32 */
+        Object.defineProperty(this, "hashSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+        /** The parameters for Web Cryptography API */
+        Object.defineProperty(this, "algHash", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: {
+                name: "HMAC",
+                hash: "SHA-256",
+                length: 256,
+            }
+        });
+    }
+}
+class hkdf_HkdfSha384Native extends HkdfNative {
+    constructor() {
+        super(...arguments);
+        /** KdfId.HkdfSha384 (0x0002) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: KdfId.HkdfSha384
+        });
+        /** 48 */
+        Object.defineProperty(this, "hashSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 48
+        });
+        /** The parameters for Web Cryptography API */
+        Object.defineProperty(this, "algHash", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: {
+                name: "HMAC",
+                hash: "SHA-384",
+                length: 384,
+            }
+        });
+    }
+}
+class hkdf_HkdfSha512Native extends HkdfNative {
+    constructor() {
+        super(...arguments);
+        /** KdfId.HkdfSha512 (0x0003) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: KdfId.HkdfSha512
+        });
+        /** 64 */
+        Object.defineProperty(this, "hashSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 64
+        });
+        /** The parameters for Web Cryptography API */
+        Object.defineProperty(this, "algHash", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: {
+                name: "HMAC",
+                hash: "SHA-512",
+                length: 512,
+            }
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/utils/misc.js
+
+
+const isDenoV1 = () => 
+// deno-lint-ignore no-explicit-any
+dntShim.dntGlobalThis.process === undefined;
+/**
+ * Checks whether the runtime is Deno or not (Node.js).
+ * @returns boolean - true if the runtime is Deno, false Node.js.
+ */
+function isDeno() {
+    // deno-lint-ignore no-explicit-any
+    if (dntShim.dntGlobalThis.process === undefined) {
+        return true;
+    }
+    // deno-lint-ignore no-explicit-any
+    return dntShim.dntGlobalThis.process?.versions?.deno !== undefined;
+}
+/**
+ * Checks whetehr the type of input is CryptoKeyPair or not.
+ */
+const misc_isCryptoKeyPair = (x) => typeof x === "object" &&
+    x !== null &&
+    typeof x.privateKey === "object" &&
+    typeof x.publicKey === "object";
+/**
+ * Converts integer to octet string. I2OSP implementation.
+ */
+function misc_i2Osp(n, w) {
+    if (w <= 0) {
+        throw new Error("i2Osp: too small size");
+    }
+    if (n >= 256 ** w) {
+        throw new Error("i2Osp: too large integer");
+    }
+    const ret = new Uint8Array(w);
+    for (let i = 0; i < w && n; i++) {
+        ret[w - (i + 1)] = n % 256;
+        n = Math.floor(n / 256);
+    }
+    return ret;
+}
+/**
+ * Concatenates two Uint8Arrays.
+ * @param a Uint8Array
+ * @param b Uint8Array
+ * @returns Concatenated Uint8Array
+ */
+function misc_concat(a, b) {
+    const ret = new Uint8Array(a.length + b.length);
+    ret.set(a, 0);
+    ret.set(b, a.length);
+    return ret;
+}
+/**
+ * Decodes Base64Url-encoded data.
+ * @param v Base64Url-encoded string
+ * @returns Uint8Array
+ */
+function misc_base64UrlToBytes(v) {
+    const base64 = v.replace(/-/g, "+").replace(/_/g, "/");
+    const byteString = atob(base64);
+    const ret = new Uint8Array(byteString.length);
+    for (let i = 0; i < byteString.length; i++) {
+        ret[i] = byteString.charCodeAt(i);
+    }
+    return ret;
+}
+/**
+ * Encodes Uint8Array to Base64Url.
+ * @param v Uint8Array
+ * @returns Base64Url-encoded string
+ */
+function bytesToBase64Url(v) {
+    return btoa(String.fromCharCode(...v))
+        .replace(/\+/g, "-")
+        .replace(/\//g, "_")
+        .replace(/=*$/g, "");
+}
+/**
+ * Decodes hex string to Uint8Array.
+ * @param v Hex string
+ * @returns Uint8Array
+ * @throws Error if the input is not a hex string.
+ */
+function hexToBytes(v) {
+    if (v.length === 0) {
+        return new Uint8Array([]);
+    }
+    const res = v.match(/[\da-f]{2}/gi);
+    if (res == null) {
+        throw new Error("Not hex string.");
+    }
+    return new Uint8Array(res.map(function (h) {
+        return parseInt(h, 16);
+    }));
+}
+/**
+ * Encodes Uint8Array to hex string.
+ * @param v Uint8Array
+ * @returns Hex string
+ */
+function bytesToHex(v) {
+    return [...v].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+/**
+ * Converts KemId to KeyAlgorithm.
+ * @param kem KemId
+ * @returns KeyAlgorithm
+ */
+function kemToKeyGenAlgorithm(kem) {
+    switch (kem) {
+        case KemId.DhkemP256HkdfSha256:
+            return {
+                name: "ECDH",
+                namedCurve: "P-256",
+            };
+        case KemId.DhkemP384HkdfSha384:
+            return {
+                name: "ECDH",
+                namedCurve: "P-384",
+            };
+        case KemId.DhkemP521HkdfSha512:
+            return {
+                name: "ECDH",
+                namedCurve: "P-521",
+            };
+        default:
+            // case KemId.DhkemX25519HkdfSha256
+            return {
+                name: "X25519",
+            };
+    }
+}
+async function misc_loadSubtleCrypto() {
+    if (dntShim.dntGlobalThis !== undefined && globalThis.crypto !== undefined) {
+        // Browsers, Node.js >= v19, Cloudflare Workers, Bun, etc.
+        return globalThis.crypto.subtle;
+    }
+    // Node.js <= v18
+    try {
+        // @ts-ignore: to ignore "crypto"
+        const { webcrypto } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6982, 19)); // node:crypto
+        return webcrypto.subtle;
+    }
+    catch (_e) {
+        throw new Error("Failed to load SubtleCrypto");
+    }
+}
+async function misc_loadCrypto() {
+    if (typeof dntShim.dntGlobalThis !== "undefined" && globalThis.crypto !== undefined) {
+        // Browsers, Node.js >= v19, Cloudflare Workers, Bun, etc.
+        return globalThis.crypto;
+    }
+    // Node.js <= v18
+    try {
+        // @ts-ignore: to ignore "crypto"
+        const { webcrypto } = await Promise.resolve(/* import() */).then(__nccwpck_require__.t.bind(__nccwpck_require__, 6982, 19)); // node:crypto
+        return webcrypto;
+    }
+    catch (_e) {
+        throw new Error("failed to load Crypto");
+    }
+}
+/**
+ * XOR for Uint8Array.
+ */
+function xor(a, b) {
+    if (a.byteLength !== b.byteLength) {
+        throw new Error("xor: different length inputs");
+    }
+    const buf = new Uint8Array(a.byteLength);
+    for (let i = 0; i < a.byteLength; i++) {
+        buf[i] = a[i] ^ b[i];
+    }
+    return buf;
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/kems/dhkem.js
+
+
+
+
+
+// b"eae_prk"
+const LABEL_EAE_PRK = /* @__PURE__ */ new Uint8Array([
+    101,
+    97,
+    101,
+    95,
+    112,
+    114,
+    107,
+]);
+// b"shared_secret"
+// deno-fmt-ignore
+const LABEL_SHARED_SECRET = /* @__PURE__ */ new Uint8Array([
+    115, 104, 97, 114, 101, 100, 95, 115, 101, 99,
+    114, 101, 116,
+]);
+function concat3(a, b, c) {
+    const ret = new Uint8Array(a.length + b.length + c.length);
+    ret.set(a, 0);
+    ret.set(b, a.length);
+    ret.set(c, a.length + b.length);
+    return ret;
+}
+class Dhkem {
+    constructor(id, prim, kdf) {
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "_prim", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_kdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this.id = id;
+        this._prim = prim;
+        this._kdf = kdf;
+        const suiteId = new Uint8Array(kemInterface_SUITE_ID_HEADER_KEM);
+        suiteId.set(misc_i2Osp(this.id, 2), 3);
+        this._kdf.init(suiteId);
+    }
+    async serializePublicKey(key) {
+        return await this._prim.serializePublicKey(key);
+    }
+    async deserializePublicKey(key) {
+        return await this._prim.deserializePublicKey(hkdf_toArrayBuffer(key));
+    }
+    async serializePrivateKey(key) {
+        return await this._prim.serializePrivateKey(key);
+    }
+    async deserializePrivateKey(key) {
+        return await this._prim.deserializePrivateKey(hkdf_toArrayBuffer(key));
+    }
+    async importKey(format, key, isPublic = true) {
+        return await this._prim.importKey(format, key, isPublic);
+    }
+    async generateKeyPair() {
+        return await this._prim.generateKeyPair();
+    }
+    async deriveKeyPair(ikm) {
+        const rawIkm = hkdf_toArrayBuffer(ikm);
+        if (rawIkm.byteLength > INPUT_LENGTH_LIMIT) {
+            throw new errors_InvalidParamError("Too long ikm");
+        }
+        return await this._prim.deriveKeyPair(rawIkm);
+    }
+    async encap(params) {
+        let ke;
+        if (params.ekm === undefined) {
+            ke = await this.generateKeyPair();
+        }
+        else if (misc_isCryptoKeyPair(params.ekm)) {
+            // params.ekm is only used for testing.
+            ke = params.ekm;
+        }
+        else {
+            // params.ekm is only used for testing.
+            ke = await this.deriveKeyPair(params.ekm);
+        }
+        const enc = await this._prim.serializePublicKey(ke.publicKey);
+        const pkrm = await this._prim.serializePublicKey(params.recipientPublicKey);
+        try {
+            let dh;
+            if (params.senderKey === undefined) {
+                dh = new Uint8Array(await this._prim.dh(ke.privateKey, params.recipientPublicKey));
+            }
+            else {
+                const sks = misc_isCryptoKeyPair(params.senderKey)
+                    ? params.senderKey.privateKey
+                    : params.senderKey;
+                const dh1 = new Uint8Array(await this._prim.dh(ke.privateKey, params.recipientPublicKey));
+                const dh2 = new Uint8Array(await this._prim.dh(sks, params.recipientPublicKey));
+                dh = misc_concat(dh1, dh2);
+            }
+            let kemContext;
+            if (params.senderKey === undefined) {
+                kemContext = misc_concat(new Uint8Array(enc), new Uint8Array(pkrm));
+            }
+            else {
+                const pks = misc_isCryptoKeyPair(params.senderKey)
+                    ? params.senderKey.publicKey
+                    : await this._prim.derivePublicKey(params.senderKey);
+                const pksm = await this._prim.serializePublicKey(pks);
+                kemContext = concat3(new Uint8Array(enc), new Uint8Array(pkrm), new Uint8Array(pksm));
+            }
+            const sharedSecret = await this._generateSharedSecret(dh, kemContext);
+            return {
+                enc: enc,
+                sharedSecret: sharedSecret,
+            };
+        }
+        catch (e) {
+            throw new EncapError(e);
+        }
+    }
+    async decap(params) {
+        const enc = hkdf_toArrayBuffer(params.enc);
+        const pke = await this._prim.deserializePublicKey(enc);
+        const skr = misc_isCryptoKeyPair(params.recipientKey)
+            ? params.recipientKey.privateKey
+            : params.recipientKey;
+        const pkr = misc_isCryptoKeyPair(params.recipientKey)
+            ? params.recipientKey.publicKey
+            : await this._prim.derivePublicKey(params.recipientKey);
+        const pkrm = await this._prim.serializePublicKey(pkr);
+        try {
+            let dh;
+            if (params.senderPublicKey === undefined) {
+                dh = new Uint8Array(await this._prim.dh(skr, pke));
+            }
+            else {
+                const dh1 = new Uint8Array(await this._prim.dh(skr, pke));
+                const dh2 = new Uint8Array(await this._prim.dh(skr, params.senderPublicKey));
+                dh = misc_concat(dh1, dh2);
+            }
+            let kemContext;
+            if (params.senderPublicKey === undefined) {
+                kemContext = misc_concat(new Uint8Array(enc), new Uint8Array(pkrm));
+            }
+            else {
+                const pksm = await this._prim.serializePublicKey(params.senderPublicKey);
+                kemContext = new Uint8Array(enc.byteLength + pkrm.byteLength + pksm.byteLength);
+                kemContext.set(new Uint8Array(enc), 0);
+                kemContext.set(new Uint8Array(pkrm), enc.byteLength);
+                kemContext.set(new Uint8Array(pksm), enc.byteLength + pkrm.byteLength);
+            }
+            return await this._generateSharedSecret(dh, kemContext);
+        }
+        catch (e) {
+            throw new DecapError(e);
+        }
+    }
+    async _generateSharedSecret(dh, kemContext) {
+        const labeledIkm = this._kdf.buildLabeledIkm(LABEL_EAE_PRK, dh);
+        const labeledInfo = this._kdf.buildLabeledInfo(LABEL_SHARED_SECRET, kemContext, this.secretSize);
+        return await this._kdf.extractAndExpand(consts_EMPTY, labeledIkm, labeledInfo, this.secretSize);
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/interfaces/dhkemPrimitives.js
+// The key usages for KEM.
+const dhkemPrimitives_KEM_USAGES = ["deriveBits"];
+// b"dkp_prk"
+const dhkemPrimitives_LABEL_DKP_PRK = /* @__PURE__ */ new Uint8Array([
+    100,
+    107,
+    112,
+    95,
+    112,
+    114,
+    107,
+]);
+// b"sk"
+const dhkemPrimitives_LABEL_SK = /* @__PURE__ */ new Uint8Array([115, 107]);
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/utils/bignum.js
+/**
+ * The minimum inplementation of bignum to derive an EC key pair.
+ */
+class Bignum {
+    constructor(size) {
+        Object.defineProperty(this, "_num", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this._num = new Uint8Array(size);
+    }
+    val() {
+        return this._num;
+    }
+    reset() {
+        this._num.fill(0);
+    }
+    set(src) {
+        if (src.length !== this._num.length) {
+            throw new Error("Bignum.set: invalid argument");
+        }
+        this._num.set(src);
+    }
+    isZero() {
+        for (let i = 0; i < this._num.length; i++) {
+            if (this._num[i] !== 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+    lessThan(v) {
+        if (v.length !== this._num.length) {
+            throw new Error("Bignum.lessThan: invalid argument");
+        }
+        for (let i = 0; i < this._num.length; i++) {
+            if (this._num[i] < v[i]) {
+                return true;
+            }
+            if (this._num[i] > v[i]) {
+                return false;
+            }
+        }
+        return false;
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/kems/dhkemPrimitives/ec.js
+
+
+
+
+
+
+
+
+// b"candidate"
+// deno-fmt-ignore
+const LABEL_CANDIDATE = /* @__PURE__ */ new Uint8Array([
+    99, 97, 110, 100, 105, 100, 97, 116, 101,
+]);
+// the order of the curve being used.
+// deno-fmt-ignore
+const ORDER_P_256 = /* @__PURE__ */ new Uint8Array([
+    0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17, 0x9e, 0x84,
+    0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+]);
+// deno-fmt-ignore
+const ORDER_P_384 = /* @__PURE__ */ new Uint8Array([
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xc7, 0x63, 0x4d, 0x81, 0xf4, 0x37, 0x2d, 0xdf,
+    0x58, 0x1a, 0x0d, 0xb2, 0x48, 0xb0, 0xa7, 0x7a,
+    0xec, 0xec, 0x19, 0x6a, 0xcc, 0xc5, 0x29, 0x73,
+]);
+// deno-fmt-ignore
+const ORDER_P_521 = /* @__PURE__ */ new Uint8Array([
+    0x01, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xfa, 0x51, 0x86, 0x87, 0x83, 0xbf, 0x2f,
+    0x96, 0x6b, 0x7f, 0xcc, 0x01, 0x48, 0xf7, 0x09,
+    0xa5, 0xd0, 0x3b, 0xb5, 0xc9, 0xb8, 0x89, 0x9c,
+    0x47, 0xae, 0xbb, 0x6f, 0xb7, 0x1e, 0x91, 0x38,
+    0x64, 0x09,
+]);
+// deno-fmt-ignore
+const PKCS8_ALG_ID_P_256 = /* @__PURE__ */ new Uint8Array([
+    48, 65, 2, 1, 0, 48, 19, 6, 7, 42,
+    134, 72, 206, 61, 2, 1, 6, 8, 42, 134,
+    72, 206, 61, 3, 1, 7, 4, 39, 48, 37,
+    2, 1, 1, 4, 32,
+]);
+// deno-fmt-ignore
+const PKCS8_ALG_ID_P_384 = /* @__PURE__ */ new Uint8Array([
+    48, 78, 2, 1, 0, 48, 16, 6, 7, 42,
+    134, 72, 206, 61, 2, 1, 6, 5, 43, 129,
+    4, 0, 34, 4, 55, 48, 53, 2, 1, 1,
+    4, 48,
+]);
+// deno-fmt-ignore
+const PKCS8_ALG_ID_P_521 = /* @__PURE__ */ new Uint8Array([
+    48, 96, 2, 1, 0, 48, 16, 6, 7, 42,
+    134, 72, 206, 61, 2, 1, 6, 5, 43, 129,
+    4, 0, 35, 4, 73, 48, 71, 2, 1, 1,
+    4, 66,
+]);
+const EC_P_256_PARAMS = {
+    p: 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn,
+    b: 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn,
+    gx: 0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n,
+    gy: 0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n,
+    coordinateSize: 32,
+};
+const EC_P_384_PARAMS = {
+    p: 0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeffffffff0000000000000000ffffffffn,
+    b: 0xb3312fa7e23ee7e4988e056be3f82d19181d9c6efe8141120314088f5013875ac656398d8a2ed19d2a85c8edd3ec2aefn,
+    gx: 0xaa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7n,
+    gy: 0x3617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5fn,
+    coordinateSize: 48,
+};
+const EC_P_521_PARAMS = {
+    p: (1n << 521n) - 1n,
+    b: 0x0051953eb9618e1c9a1f929a21a0b68540eea2da725b99b315f3b8b489918ef109e156193951ec7e937b1652c0bd3bb1bf073573df883d2c34f1ef451fd46b503f00n,
+    gx: 0x00c6858e06b70404e9cd9e3ecb662395b4429c648139053fb521f828af606b4d3dbaa14b5e77efe75928fe1dc127a2ffa8de3348b3c1856a429bf97e7e31c2e5bd66n,
+    gy: 0x011839296a789a3bc0045c8a5fb42c7d1bd998f54449579b446817afbd17273e662c97ee72995ef42640c550b9013fad0761353c7086a272c24088be94769fd16650n,
+    coordinateSize: 66,
+};
+function ec_mod(a, p) {
+    const r = a % p;
+    return r >= 0n ? r : r + p;
+}
+function modPow(base, exponent, p) {
+    let result = 1n;
+    let b = ec_mod(base, p);
+    let e = exponent;
+    while (e > 0n) {
+        if ((e & 1n) === 1n) {
+            result = ec_mod(result * b, p);
+        }
+        b = ec_mod(b * b, p);
+        e >>= 1n;
+    }
+    return result;
+}
+function modSqrt(rhs, p) {
+    // P-256/P-384/P-521 primes satisfy p % 4 == 3.
+    const y = modPow(rhs, (p + 1n) >> 2n, p);
+    if (ec_mod(y * y, p) !== ec_mod(rhs, p)) {
+        throw new Error("Invalid ECDH point");
+    }
+    return y;
+}
+function bytesToBigInt(bytes) {
+    let v = 0n;
+    for (const b of bytes) {
+        v = (v << 8n) | BYTE_TO_BIGINT_256[b];
+    }
+    return v;
+}
+function bigIntToBytes(v, len) {
+    const out = new Uint8Array(len);
+    let n = v;
+    for (let i = len - 1; i >= 0; i--) {
+        out[i] = Number(n & 0xffn);
+        n >>= 8n;
+    }
+    if (n !== 0n) {
+        throw new Error("Invalid coordinate length");
+    }
+    return out;
+}
+function buildRawUncompressedPublicKey(x, y, coordinateSize) {
+    const out = new Uint8Array(1 + coordinateSize * 2);
+    out[0] = 0x04;
+    out.set(bigIntToBytes(x, coordinateSize), 1);
+    out.set(bigIntToBytes(y, coordinateSize), 1 + coordinateSize);
+    return out;
+}
+class Ec extends NativeAlgorithm {
+    constructor(kem, hkdf) {
+        super();
+        Object.defineProperty(this, "_hkdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_alg", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nPk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nSk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nDh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // EC specific arguments for deriving key pair.
+        Object.defineProperty(this, "_order", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_bitmask", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_pkcs8AlgId", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_curveParams", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this._hkdf = hkdf;
+        switch (kem) {
+            case identifiers_KemId.DhkemP256HkdfSha256:
+                this._alg = { name: "ECDH", namedCurve: "P-256" };
+                this._nPk = 65;
+                this._nSk = 32;
+                this._nDh = 32;
+                this._order = ORDER_P_256;
+                this._bitmask = 0xFF;
+                this._pkcs8AlgId = PKCS8_ALG_ID_P_256;
+                this._curveParams = EC_P_256_PARAMS;
+                break;
+            case identifiers_KemId.DhkemP384HkdfSha384:
+                this._alg = { name: "ECDH", namedCurve: "P-384" };
+                this._nPk = 97;
+                this._nSk = 48;
+                this._nDh = 48;
+                this._order = ORDER_P_384;
+                this._bitmask = 0xFF;
+                this._pkcs8AlgId = PKCS8_ALG_ID_P_384;
+                this._curveParams = EC_P_384_PARAMS;
+                break;
+            default:
+                // case KemId.DhkemP521HkdfSha512:
+                this._alg = { name: "ECDH", namedCurve: "P-521" };
+                this._nPk = 133;
+                this._nSk = 66;
+                this._nDh = 66;
+                this._order = ORDER_P_521;
+                this._bitmask = 0x01;
+                this._pkcs8AlgId = PKCS8_ALG_ID_P_521;
+                this._curveParams = EC_P_521_PARAMS;
+                break;
+        }
+    }
+    async serializePublicKey(key) {
+        await this._setup();
+        try {
+            return await this._api.exportKey("raw", key);
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async deserializePublicKey(key) {
+        await this._setup();
+        try {
+            return await this._importRawKey(hkdf_toArrayBuffer(key), true);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async serializePrivateKey(key) {
+        await this._setup();
+        try {
+            const jwk = await this._api.exportKey("jwk", key);
+            if (!("d" in jwk)) {
+                throw new Error("Not private key");
+            }
+            return misc_base64UrlToBytes(jwk["d"]).buffer;
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async deserializePrivateKey(key) {
+        await this._setup();
+        try {
+            return await this._importRawKey(hkdf_toArrayBuffer(key), false);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async importKey(format, key, isPublic) {
+        await this._setup();
+        try {
+            if (format === "raw") {
+                return await this._importRawKey(key, isPublic);
+            }
+            // jwk
+            if (key instanceof ArrayBuffer) {
+                throw new Error("Invalid jwk key format");
+            }
+            return await this._importJWK(key, isPublic);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async generateKeyPair() {
+        await this._setup();
+        try {
+            return await this._api.generateKey(this._alg, true, dhkemPrimitives_KEM_USAGES);
+        }
+        catch (e) {
+            throw new errors_NotSupportedError(e);
+        }
+    }
+    async deriveKeyPair(ikm) {
+        await this._setup();
+        try {
+            const rawIkm = hkdf_toArrayBuffer(ikm);
+            const dkpPrk = await this._hkdf.labeledExtract(consts_EMPTY, dhkemPrimitives_LABEL_DKP_PRK, new Uint8Array(rawIkm));
+            const bn = new Bignum(this._nSk);
+            for (let counter = 0; bn.isZero() || !bn.lessThan(this._order); counter++) {
+                if (counter > 255) {
+                    throw new Error("Faild to derive a key pair");
+                }
+                const bytes = new Uint8Array(await this._hkdf.labeledExpand(dkpPrk, LABEL_CANDIDATE, misc_i2Osp(counter, 1), this._nSk));
+                bytes[0] = bytes[0] & this._bitmask;
+                bn.set(bytes);
+            }
+            const sk = await this._deserializePkcs8Key(bn.val());
+            bn.reset();
+            return {
+                privateKey: sk,
+                publicKey: await this.derivePublicKey(sk),
+            };
+        }
+        catch (e) {
+            throw new errors_DeriveKeyPairError(e);
+        }
+    }
+    async derivePublicKey(key) {
+        await this._setup();
+        try {
+            const jwk = await this._api.exportKey("jwk", key);
+            delete jwk["d"];
+            delete jwk["key_ops"];
+            return await this._api.importKey("jwk", jwk, this._alg, true, []);
+        }
+        catch {
+            try {
+                // Firefox fails to export JWK from some imported ECDH private keys.
+                return await this._derivePublicKeyWithoutJwkExport(key);
+            }
+            catch (e) {
+                throw new errors_DeserializeError(e);
+            }
+        }
+    }
+    async dh(sk, pk) {
+        try {
+            await this._setup();
+            const bits = await this._api.deriveBits({
+                name: "ECDH",
+                public: pk,
+            }, sk, this._nDh * 8);
+            return bits;
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async _importRawKey(key, isPublic) {
+        if (isPublic && key.byteLength !== this._nPk) {
+            throw new Error("Invalid public key for the ciphersuite");
+        }
+        if (!isPublic && key.byteLength !== this._nSk) {
+            throw new Error("Invalid private key for the ciphersuite");
+        }
+        if (isPublic) {
+            return await this._api.importKey("raw", key, this._alg, true, []);
+        }
+        return await this._deserializePkcs8Key(new Uint8Array(key));
+    }
+    async _importJWK(key, isPublic) {
+        if (typeof key.crv === "undefined" || key.crv !== this._alg.namedCurve) {
+            throw new Error(`Invalid crv: ${key.crv}`);
+        }
+        if (isPublic) {
+            if (typeof key.d !== "undefined") {
+                throw new Error("Invalid key: `d` should not be set");
+            }
+            return await this._api.importKey("jwk", key, this._alg, true, []);
+        }
+        if (typeof key.d === "undefined") {
+            throw new Error("Invalid key: `d` not found");
+        }
+        return await this._api.importKey("jwk", key, this._alg, true, dhkemPrimitives_KEM_USAGES);
+    }
+    async _deserializePkcs8Key(k) {
+        const pkcs8Key = new Uint8Array(this._pkcs8AlgId.length + k.length);
+        pkcs8Key.set(this._pkcs8AlgId, 0);
+        pkcs8Key.set(k, this._pkcs8AlgId.length);
+        return await this._api.importKey("pkcs8", pkcs8Key, this._alg, true, dhkemPrimitives_KEM_USAGES);
+    }
+    async _derivePublicKeyWithoutJwkExport(key) {
+        const basePointRaw = buildRawUncompressedPublicKey(this._curveParams.gx, this._curveParams.gy, this._curveParams.coordinateSize);
+        const basePoint = await this._api.importKey("raw", basePointRaw.buffer, this._alg, true, []);
+        const xBytes = new Uint8Array(await this._api.deriveBits({
+            name: "ECDH",
+            public: basePoint,
+        }, key, this._nDh * 8));
+        const p = this._curveParams.p;
+        const x = bytesToBigInt(xBytes);
+        const rhs = ec_mod(modPow(x, 3n, p) - 3n * x + this._curveParams.b, p);
+        let y = modSqrt(rhs, p);
+        // Canonicalize sign so the encoded point is deterministic.
+        if ((y & 1n) === 1n) {
+            y = p - y;
+        }
+        const pubRaw = buildRawUncompressedPublicKey(x, y, this._curveParams.coordinateSize);
+        return await this._api.importKey("raw", pubRaw.buffer, this._alg, true, []);
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/kems/dhkemPrimitives/xCurve.js
+
+
+
+
+
+
+/**
+ * Base DhkemPrimitives implementation for Montgomery curves (X25519/X448).
+ *
+ * Subclasses pass curve-specific parameters (algorithm name, key size, curve)
+ * and optionally add extra methods (e.g., raw derive for X25519).
+ */
+class XCurveDhkemPrimitives {
+    constructor(algName, keySize, curve, hkdf) {
+        Object.defineProperty(this, "_algName", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_curve", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_hkdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nPk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nSk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this._algName = algName;
+        this._nPk = keySize;
+        this._nSk = keySize;
+        this._curve = curve;
+        this._hkdf = hkdf;
+    }
+    serializePublicKey(key) {
+        try {
+            return Promise.resolve(key.key.buffer);
+        }
+        catch (e) {
+            return Promise.reject(new SerializeError(e));
+        }
+    }
+    async deserializePublicKey(key) {
+        try {
+            return await this._importRawKey(toArrayBuffer(key), true);
+        }
+        catch (e) {
+            throw new DeserializeError(e);
+        }
+    }
+    serializePrivateKey(key) {
+        try {
+            return Promise.resolve(key.key.buffer);
+        }
+        catch (e) {
+            return Promise.reject(new SerializeError(e));
+        }
+    }
+    async deserializePrivateKey(key) {
+        try {
+            return await this._importRawKey(toArrayBuffer(key), false);
+        }
+        catch (e) {
+            throw new DeserializeError(e);
+        }
+    }
+    async importKey(format, key, isPublic) {
+        try {
+            if (format === "raw") {
+                return await this._importRawKey(key, isPublic);
+            }
+            // jwk
+            if (key instanceof ArrayBuffer) {
+                throw new Error("Invalid jwk key format");
+            }
+            return await this._importJWK(key, isPublic);
+        }
+        catch (e) {
+            throw new DeserializeError(e);
+        }
+    }
+    async generateKeyPair() {
+        try {
+            const rawSk = await this._curve.utils.randomSecretKey();
+            const sk = new XCryptoKey(this._algName, rawSk, "private", KEM_USAGES);
+            const pk = await this.derivePublicKey(sk);
+            return { publicKey: pk, privateKey: sk };
+        }
+        catch (e) {
+            throw new NotSupportedError(e);
+        }
+    }
+    async deriveKeyPair(ikm) {
+        try {
+            const rawIkm = toArrayBuffer(ikm);
+            const dkpPrk = await this._hkdf.labeledExtract(EMPTY.buffer, LABEL_DKP_PRK, new Uint8Array(rawIkm));
+            const rawSk = await this._hkdf.labeledExpand(dkpPrk, LABEL_SK, EMPTY, this._nSk);
+            const sk = new XCryptoKey(this._algName, new Uint8Array(rawSk), "private", KEM_USAGES);
+            return {
+                privateKey: sk,
+                publicKey: await this.derivePublicKey(sk),
+            };
+        }
+        catch (e) {
+            throw new DeriveKeyPairError(e);
+        }
+    }
+    derivePublicKey(key) {
+        try {
+            const pk = this._curve.getPublicKey(key.key);
+            return Promise.resolve(new XCryptoKey(this._algName, pk, "public"));
+        }
+        catch (e) {
+            return Promise.reject(new DeserializeError(e));
+        }
+    }
+    dh(sk, pk) {
+        try {
+            return Promise.resolve(this._curve.getSharedSecret(sk.key, pk.key).buffer);
+        }
+        catch (e) {
+            return Promise.reject(new SerializeError(e));
+        }
+    }
+    _importRawKey(key, isPublic) {
+        return new Promise((resolve, reject) => {
+            if (isPublic && key.byteLength !== this._nPk) {
+                reject(new Error("Invalid length of the key"));
+            }
+            if (!isPublic && key.byteLength !== this._nSk) {
+                reject(new Error("Invalid length of the key"));
+            }
+            resolve(new XCryptoKey(this._algName, new Uint8Array(key), isPublic ? "public" : "private", isPublic ? [] : KEM_USAGES));
+        });
+    }
+    _importJWK(key, isPublic) {
+        return new Promise((resolve, reject) => {
+            if (key.kty !== "OKP") {
+                reject(new Error(`Invalid kty: ${key.kty}`));
+            }
+            if (key.crv !== this._algName) {
+                reject(new Error(`Invalid crv: ${key.crv}`));
+            }
+            if (isPublic) {
+                if (typeof key.d !== "undefined") {
+                    reject(new Error("Invalid key: `d` should not be set"));
+                }
+                if (typeof key.x !== "string") {
+                    reject(new Error("Invalid key: `x` not found"));
+                }
+                resolve(new XCryptoKey(this._algName, base64UrlToBytes(key.x), "public"));
+            }
+            else {
+                if (typeof key.d !== "string") {
+                    reject(new Error("Invalid key: `d` not found"));
+                }
+                resolve(new XCryptoKey(this._algName, base64UrlToBytes(key.d), "private", KEM_USAGES));
+            }
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/kems/hybridkem.js
+
+
+
+
+
+
+
+
+class Hybridkem {
+    constructor(id, a, b, kdf) {
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: KemId.NotAssigned
+        });
+        Object.defineProperty(this, "name", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: ""
+        });
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "_a", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_b", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_kdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this.id = id;
+        this._a = a;
+        this._b = b;
+        this._kdf = kdf;
+        const suiteId = new Uint8Array(SUITE_ID_HEADER_KEM);
+        suiteId.set(i2Osp(this.id, 2), 3);
+        this._kdf.init(suiteId);
+    }
+    async serializePublicKey(key) {
+        try {
+            return await this._serializePublicKey(key);
+        }
+        catch (e) {
+            throw new SerializeError(e);
+        }
+    }
+    async deserializePublicKey(key) {
+        try {
+            return await this._deserializePublicKey(toArrayBuffer(key));
+        }
+        catch (e) {
+            throw new DeserializeError(e);
+        }
+    }
+    async serializePrivateKey(key) {
+        try {
+            return await this._serializePrivateKey(key);
+        }
+        catch (e) {
+            throw new SerializeError(e);
+        }
+    }
+    async deserializePrivateKey(key) {
+        try {
+            return await this._deserializePrivateKey(toArrayBuffer(key));
+        }
+        catch (e) {
+            throw new DeserializeError(e);
+        }
+    }
+    async generateKeyPair() {
+        const kpA = await this._a.generateKeyPair();
+        const kpB = await this._b.generateKeyPair();
+        const pkA = await this._a.serializePublicKey(kpA.publicKey);
+        const skA = await this._a.serializePrivateKey(kpA.privateKey);
+        const pkB = await this._b.serializePublicKey(kpB.publicKey);
+        const skB = await this._b.serializePrivateKey(kpB.privateKey);
+        return {
+            publicKey: await this.deserializePublicKey(concat(new Uint8Array(pkA), new Uint8Array(pkB)).buffer),
+            privateKey: await this.deserializePrivateKey(concat(new Uint8Array(skA), new Uint8Array(skB)).buffer),
+        };
+    }
+    async deriveKeyPair(ikm) {
+        const rawIkm = toArrayBuffer(ikm);
+        const dkpPrk = await this._kdf.labeledExtract(EMPTY.buffer, LABEL_DKP_PRK, new Uint8Array(rawIkm));
+        const seed = new Uint8Array(await this._kdf.labeledExpand(dkpPrk, LABEL_SK, EMPTY, 32 + 64));
+        const seed1 = seed.slice(0, 32);
+        const seed2 = seed.slice(32, 96);
+        const kpA = await this._a.deriveKeyPair(seed1.buffer);
+        const kpB = await this._b.deriveKeyPair(seed2.buffer);
+        const pkA = await this._a.serializePublicKey(kpA.publicKey);
+        const skA = await this._a.serializePrivateKey(kpA.privateKey);
+        const pkB = await this._b.serializePublicKey(kpB.publicKey);
+        const skB = await this._b.serializePrivateKey(kpB.privateKey);
+        return {
+            publicKey: await this.deserializePublicKey(concat(new Uint8Array(pkA), new Uint8Array(pkB)).buffer),
+            privateKey: await this.deserializePrivateKey(concat(new Uint8Array(skA), new Uint8Array(skB)).buffer),
+        };
+    }
+    async importKey(format, key, isPublic = true) {
+        if (format !== "raw") {
+            throw new NotSupportedError("'jwk' is not supported");
+        }
+        if (!(key instanceof ArrayBuffer)) {
+            throw new InvalidParamError("Invalid type of key");
+        }
+        if (isPublic) {
+            return await this.deserializePublicKey(key);
+        }
+        return await this.deserializePrivateKey(key);
+    }
+    async encap(params) {
+        let ekmA = undefined;
+        let ekmB = undefined;
+        if (params.ekm !== undefined && !isCryptoKeyPair(params.ekm)) {
+            const ekm = toArrayBuffer(params.ekm);
+            if (ekm.byteLength !== 64) {
+                throw new InvalidParamError("ekm must be 64 bytes in length");
+            }
+            ekmA = ekm.slice(0, 32);
+            ekmB = ekm.slice(32);
+        }
+        const pkR = new Uint8Array(await this.serializePublicKey(params.recipientPublicKey));
+        const pkRA = await this._a.deserializePublicKey(pkR.slice(0, this._a.publicKeySize).buffer);
+        const pkRB = await this._b.deserializePublicKey(pkR.slice(this._a.publicKeySize).buffer);
+        const resA = await this._a.encap({ recipientPublicKey: pkRA, ekm: ekmA });
+        const resB = await this._b.encap({ recipientPublicKey: pkRB, ekm: ekmB });
+        return {
+            sharedSecret: concat(new Uint8Array(resA.sharedSecret), new Uint8Array(resB.sharedSecret)).buffer,
+            enc: concat(new Uint8Array(resA.enc), new Uint8Array(resB.enc))
+                .buffer,
+        };
+    }
+    async decap(params) {
+        const enc = toArrayBuffer(params.enc);
+        const sk = isCryptoKeyPair(params.recipientKey)
+            ? params.recipientKey.privateKey
+            : params.recipientKey;
+        const skR = new Uint8Array(await this.serializePrivateKey(sk));
+        const skRA = await this._a.deserializePrivateKey(skR.slice(0, this._a.privateKeySize).buffer);
+        const skRB = await this._b.deserializePrivateKey(skR.slice(this._a.privateKeySize).buffer);
+        const ssA = await this._a.decap({
+            recipientKey: skRA,
+            enc: enc.slice(0, this._a.encSize),
+        });
+        const ssB = await this._b.decap({
+            recipientKey: skRB,
+            enc: enc.slice(this._a.encSize),
+        });
+        return concat(new Uint8Array(ssA), new Uint8Array(ssB))
+            .buffer;
+    }
+    _serializePublicKey(k) {
+        return new Promise((resolve, reject) => {
+            if (k.type !== "public") {
+                reject(new Error("Not public key"));
+            }
+            if (k.algorithm.name !== this.name) {
+                reject(new Error(`Invalid algorithm name: ${k.algorithm.name}`));
+            }
+            if (k.key.byteLength !== this.publicKeySize) {
+                reject(new Error(`Invalid key length: ${k.key.byteLength}`));
+            }
+            resolve(k.key.buffer);
+        });
+    }
+    _deserializePublicKey(k) {
+        return new Promise((resolve, reject) => {
+            if (k.byteLength !== this.publicKeySize) {
+                reject(new Error(`Invalid key length: ${k.byteLength}`));
+            }
+            resolve(new XCryptoKey(this.name, new Uint8Array(k), "public"));
+        });
+    }
+    _serializePrivateKey(k) {
+        return new Promise((resolve, reject) => {
+            if (k.type !== "private") {
+                reject(new Error("Not private key"));
+            }
+            if (k.algorithm.name !== this.name) {
+                reject(new Error(`Invalid algorithm name: ${k.algorithm.name}`));
+            }
+            if (k.key.byteLength !== this.privateKeySize) {
+                reject(new Error(`Invalid key length: ${k.key.byteLength}`));
+            }
+            resolve(k.key.buffer);
+        });
+    }
+    _deserializePrivateKey(k) {
+        return new Promise((resolve, reject) => {
+            if (k.byteLength !== this.privateKeySize) {
+                reject(new Error(`Invalid key length: ${k.byteLength}`));
+            }
+            resolve(new XCryptoKey(this.name, new Uint8Array(k), "private", ["deriveBits"]));
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/interfaces/aeadEncryptionContext.js
+// The key usages for AEAD.
+const AEAD_USAGES = ["encrypt", "decrypt"];
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/utils/noble.js
+// deno-lint-ignore-file no-explicit-any
+/**
+ * This file is based on noble-curves (https://github.com/paulmillr/noble-curves).
+ *
+ * noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-curves/blob/b9d49d2b41d550571a0c5be443ecb62109fa3373/src/utils.ts
+ */
+/**
+ * Hex, bytes and number utilities.
+ * @module
+ */
+
+
+/** Checks if something is Uint8Array. Be careful: nodejs Buffer will return true. */
+function isBytes(a) {
+    return a instanceof Uint8Array ||
+        (ArrayBuffer.isView(a) && a.constructor.name === "Uint8Array");
+}
+/** Asserts something is positive integer. */
+function noble_anumber(n, title = "") {
+    if (!Number.isSafeInteger(n) || n < 0) {
+        const prefix = title && `"${title}" `;
+        throw new Error(`${prefix}expected integer >0, got ${n}`);
+    }
+}
+/** Asserts something is Uint8Array. */
+function noble_abytes(value, length, title = "") {
+    const bytes = isBytes(value);
+    const len = value?.length;
+    const needsLen = length !== undefined;
+    if (!bytes || (needsLen && len !== length)) {
+        const prefix = title && `"${title}" `;
+        const ofLen = needsLen ? ` of length ${length}` : "";
+        const got = bytes ? `length=${len}` : `type=${typeof value}`;
+        throw new Error(prefix + "expected Uint8Array" + ofLen + ", got " + got);
+    }
+    return value;
+}
+// ahash function is now imported from ../hash/hash.ts
+/** Asserts a hash instance has not been destroyed / finished */
+function noble_aexists(instance, checkFinished = true) {
+    if (instance.destroyed)
+        throw new Error("Hash instance has been destroyed");
+    if (checkFinished && instance.finished) {
+        throw new Error("Hash#digest() has already been called");
+    }
+}
+/** Asserts output is properly-sized byte array */
+function noble_aoutput(out, instance) {
+    noble_abytes(out, undefined, "digestInto() output");
+    const min = instance.outputLen;
+    if (out.length < min) {
+        throw new Error('"digestInto() output" expected to be of length >=' + min);
+    }
+}
+// Used in weierstrass, der
+function abignumer(n) {
+    if (typeof n === "bigint") {
+        if (!isPosBig(n))
+            throw new Error("positive bigint expected, got " + n);
+    }
+    else
+        noble_anumber(n);
+    return n;
+}
+/** Cast u8 / u16 / u32 to u32. */
+function noble_u32(arr) {
+    return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+}
+/** Zeroize a byte array. Warning: JS provides no guarantees. */
+function noble_clean(...arrays) {
+    for (let i = 0; i < arrays.length; i++) {
+        arrays[i].fill(0);
+    }
+}
+/** Pre-computed buffer for endianness detection */
+const _endianTestBuffer = /* @__PURE__ */ new Uint32Array([0x11223344]);
+const _endianTestBytes = /* @__PURE__ */ new Uint8Array(_endianTestBuffer.buffer);
+/** Is current platform little-endian? Most are. Big-Endian platform: IBM */
+const isLE = /* @__PURE__ */ _endianTestBytes[0] === 0x44;
+/** The byte swap operation for uint32 */
+function byteSwap(word) {
+    return (((word << 24) & 0xff000000) |
+        ((word << 8) & 0xff0000) |
+        ((word >>> 8) & 0xff00) |
+        ((word >>> 24) & 0xff));
+}
+/** Conditionally byte swap if on a big-endian platform */
+function swap8IfBE(n) {
+    return isLE ? n : byteSwap(n);
+}
+/** @deprecated */
+const byteSwapIfBE = (/* unused pure expression or super */ null && (swap8IfBE));
+/** In place byte swap for Uint32Array */
+function byteSwap32(arr) {
+    for (let i = 0; i < arr.length; i++) {
+        arr[i] = byteSwap(arr[i]);
+    }
+    return arr;
+}
+function noble_swap32IfBE(u) {
+    return isLE ? u : byteSwap32(u);
+}
+/** Create DataView of an array for easy byte-level manipulation. */
+function createView(arr) {
+    return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+}
+/** The rotate right (circular right shift) operation for uint32 */
+function rotr(word, shift) {
+    return (word << (32 - shift)) | (word >>> shift);
+}
+// Built-in hex conversion https://caniuse.com/mdn-javascript_builtins_uint8array_fromhex
+const hasHexBuiltin = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => 
+// @ts-ignore: to use toHex
+typeof Uint8Array.from([]).toHex === "function" &&
+    // @ts-ignore: to use fromHex
+    typeof Uint8Array.fromHex === "function")()));
+// Array where index 0xf0 (240) is mapped to string 'f0'
+const hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, "0"));
+const HEX_TO_BIGINT = /* @__PURE__ */ (/* unused pure expression or super */ null && ([
+    0n,
+    1n,
+    2n,
+    3n,
+    4n,
+    5n,
+    6n,
+    7n,
+    8n,
+    9n,
+    10n,
+    11n,
+    12n,
+    13n,
+    14n,
+    15n,
+]));
+/**
+ * Convert byte array to hex string. Uses built-in function, when available.
+ * @example bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])) // 'cafe0123'
+ */
+function noble_bytesToHex(bytes) {
+    noble_abytes(bytes);
+    // @ts-ignore: to use toHex
+    if (hasHexBuiltin)
+        return bytes.toHex();
+    // pre-caching improves the speed 6x
+    let hex = "";
+    for (let i = 0; i < bytes.length; i++) {
+        hex += hexes[bytes[i]];
+    }
+    return hex;
+}
+// We use optimized technique to convert hex string to byte array
+const asciis = { _0: 48, _9: 57, A: 65, F: 70, a: 97, f: 102 };
+function asciiToBase16(ch) {
+    if (ch >= asciis._0 && ch <= asciis._9)
+        return ch - asciis._0; // '2' => 50-48
+    if (ch >= asciis.A && ch <= asciis.F)
+        return ch - (asciis.A - 10); // 'B' => 66-(65-10)
+    if (ch >= asciis.a && ch <= asciis.f)
+        return ch - (asciis.a - 10); // 'b' => 98-(97-10)
+    return;
+}
+/**
+ * Convert hex string to byte array. Uses built-in function, when available.
+ * @example hexToBytes('cafe0123') // Uint8Array.from([0xca, 0xfe, 0x01, 0x23])
+ */
+function noble_hexToBytes(hex) {
+    if (typeof hex !== "string") {
+        throw new Error("hex string expected, got " + typeof hex);
+    }
+    // @ts-ignore: to use fromHex
+    if (hasHexBuiltin)
+        return Uint8Array.fromHex(hex);
+    const hl = hex.length;
+    const al = hl / 2;
+    if (hl % 2) {
+        throw new Error("hex string expected, got unpadded hex of length " + hl);
+    }
+    const array = new Uint8Array(al);
+    for (let ai = 0, hi = 0; ai < al; ai++, hi += 2) {
+        const n1 = asciiToBase16(hex.charCodeAt(hi));
+        const n2 = asciiToBase16(hex.charCodeAt(hi + 1));
+        if (n1 === undefined || n2 === undefined) {
+            const char = hex[hi] + hex[hi + 1];
+            throw new Error('hex string expected, got non-hex character "' + char + '" at index ' +
+                hi);
+        }
+        array[ai] = n1 * 16 + n2; // multiply first octet, e.g. 'a3' => 10*16+3 => 160 + 3 => 163
+    }
+    return array;
+}
+/**
+ * Converts string to bytes using UTF8 encoding.
+ * @example utf8ToBytes('abc') // Uint8Array.from([97, 98, 99])
+ */
+function utf8ToBytes(str) {
+    if (typeof str !== "string")
+        throw new Error("string expected");
+    return new Uint8Array(new TextEncoder().encode(str)); // https://bugzil.la/1681809
+}
+/**
+ * Converts bytes to string using UTF8 encoding.
+ * @example bytesToUtf8(Uint8Array.from([97, 98, 99])) // 'abc'
+ */
+function bytesToUtf8(bytes) {
+    return new TextDecoder().decode(bytes);
+}
+function numberToHexUnpadded(num) {
+    const hex = abignumer(num).toString(16);
+    return hex.length & 1 ? "0" + hex : hex;
+}
+function hexToNumber(hex) {
+    if (typeof hex !== "string") {
+        throw new Error("hex string expected, got " + typeof hex);
+    }
+    let out = N_0;
+    for (let i = 0; i < hex.length; i++) {
+        const n = asciiToBase16(hex.charCodeAt(i));
+        if (n === undefined) {
+            throw new Error('hex string expected, got non-hex character "' + hex[i] +
+                '" at index ' + i);
+        }
+        out = (out << 4n) | HEX_TO_BIGINT[n];
+    }
+    return out; // Big Endian
+}
+function numberToBigint(num) {
+    noble_anumber(num, "numberToBigint");
+    let n = num;
+    let out = consts_N_0;
+    let bit = 1n;
+    while (n > 0) {
+        if (n % 2 === 1)
+            out += bit;
+        n = Math.floor(n / 2);
+        bit <<= 1n;
+    }
+    return out;
+}
+// BE: Big Endian, LE: Little Endian
+function noble_bytesToNumberBE(bytes) {
+    return hexToNumber(noble_bytesToHex(bytes));
+}
+function noble_bytesToNumberLE(bytes) {
+    return hexToNumber(noble_bytesToHex(noble_copyBytes(noble_abytes(bytes)).reverse()));
+}
+function numberToBytesBE(n, len) {
+    noble_anumber(len);
+    n = abignumer(n);
+    const res = noble_hexToBytes(n.toString(16).padStart(len * 2, "0"));
+    if (res.length !== len)
+        throw new Error("number too large");
+    return res;
+}
+function noble_numberToBytesLE(n, len) {
+    return numberToBytesBE(n, len).reverse();
+}
+/**
+ * Copies Uint8Array. We can't use u8a.slice(), because u8a can be Buffer,
+ * and Buffer#slice creates mutable copy. Never use Buffers!
+ */
+function noble_copyBytes(bytes) {
+    return Uint8Array.from(bytes);
+}
+/** Copies several Uint8Arrays into one. */
+function noble_concatBytes(...arrays) {
+    let sum = 0;
+    for (let i = 0; i < arrays.length; i++) {
+        const a = arrays[i];
+        noble_abytes(a);
+        sum += a.length;
+    }
+    const res = new Uint8Array(sum);
+    for (let i = 0, pad = 0; i < arrays.length; i++) {
+        const a = arrays[i];
+        res.set(a, pad);
+        pad += a.length;
+    }
+    return res;
+}
+/**
+ * Decodes 7-bit ASCII string to Uint8Array, throws on non-ascii symbols
+ * Should be safe to use for things expected to be ASCII.
+ * Returns exact same result as utf8ToBytes for ASCII or throws.
+ */
+function noble_asciiToBytes(ascii) {
+    return Uint8Array.from(ascii, (c, i) => {
+        const charCode = c.charCodeAt(0);
+        if (c.length !== 1 || charCode > 127) {
+            throw new Error(`string contains non-ASCII character "${ascii[i]}" with code ${charCode} at position ${i}`);
+        }
+        return charCode;
+    });
+}
+// Is positive bigint
+function isPosBig(n) {
+    return typeof n === "bigint" && N_0 <= n;
+}
+function inRange(n, min, max) {
+    return isPosBig(n) && isPosBig(min) && isPosBig(max) && min <= n && n < max;
+}
+/**
+ * Asserts min <= n < max. NOTE: It's < max and not <= max.
+ * @example
+ * aInRange('x', x, 1n, 256n); // would assume x is in (1n..255n)
+ */
+function noble_aInRange(title, n, min, max) {
+    // Why min <= n < max and not a (min < n < max) OR b (min <= n <= max)?
+    // consider P=256n, min=0n, max=P
+    // - a for min=0 would require -1:          `inRange('x', x, -1n, P)`
+    // - b would commonly require subtraction:  `inRange('x', x, 0n, P - 1n)`
+    // - our way is the cleanest:               `inRange('x', x, 0n, P)
+    if (!inRange(n, min, max)) {
+        throw new Error("expected valid " + title + ": " + min + " <= n < " + max + ", got " + n);
+    }
+}
+function noble_validateObject(object, fields = {}, optFields = {}) {
+    if (!object || typeof object !== "object") {
+        throw new Error("expected valid options object");
+    }
+    function checkField(fieldName, expectedType, isOpt) {
+        const val = object[fieldName];
+        if (isOpt && val === undefined)
+            return;
+        const current = typeof val;
+        if (current !== expectedType || val === null) {
+            throw new Error(`param "${fieldName}" is invalid: expected ${expectedType}, got ${current}`);
+        }
+    }
+    const iter = (f, isOpt) => Object.entries(f).forEach(([k, v]) => checkField(k, v, isOpt));
+    iter(fields, false);
+    iter(optFields, true);
+}
+// createHasher function is now exported above with ahash
+// /** Cryptographically secure PRNG. Uses internal OS-level `crypto.getRandomValues`. */
+// export function randomBytes(bytesLength = 32): Uint8Array {
+//   const cr = typeof globalThis != null && (globalThis as any).crypto;
+//   if (!cr || typeof cr.getRandomValues !== "function") {
+//     throw new Error("crypto.getRandomValues must be defined");
+//   }
+//   return cr.getRandomValues(new Uint8Array(bytesLength));
+// }
+/** Cryptographically secure PRNG. Uses internal OS-level `crypto.getRandomValues`. */
+async function noble_randomBytesAsync(bytesLength = 32) {
+    const api = await loadCrypto();
+    const rnd = new Uint8Array(bytesLength);
+    api.getRandomValues(rnd);
+    return rnd;
+}
+// 06 09 60 86 48 01 65 03 04 02
+function noble_oidNist(suffix) {
+    return {
+        oid: Uint8Array.from([
+            0x06,
+            0x09,
+            0x60,
+            0x86,
+            0x48,
+            0x01,
+            0x65,
+            0x03,
+            0x04,
+            0x02,
+            suffix,
+        ]),
+    };
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/hash/hash.js
+/**
+ * This file is based on noble-curves (https://github.com/paulmillr/noble-curves).
+ *
+ * noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-curves/blob/b9d49d2b41d550571a0c5be443ecb62109fa3373/src/utils.ts
+ */
+/**
+ * Hash utilities and type definitions extracted from noble.ts
+ * @module
+ */
+
+/** Asserts something is hash */
+function ahash(h) {
+    if (typeof h !== "function" || typeof h.create !== "function") {
+        throw new Error("Hash must wrapped by utils.createHasher");
+    }
+    noble_anumber(h.outputLen);
+    noble_anumber(h.blockLen);
+}
+function hash_createHasher(hashCons, info = {}) {
+    const hashFn = (msg, opts) => hashCons(opts).update(msg).digest();
+    const tmp = hashCons(undefined);
+    const hashC = Object.assign(hashFn, {
+        outputLen: tmp.outputLen,
+        blockLen: tmp.blockLen,
+        create: (opts) => hashCons(opts),
+        ...info,
+    });
+    return Object.freeze(hashC);
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/hash/hmac.js
+// deno-lint-ignore-file no-explicit-any
+/**
+ * This file is based on noble-hashes (https://github.com/paulmillr/noble-hashes).
+ *
+ * noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-hashes/blob/2e0c00e1aa134082ba1380bf3afb8b1641f60fed/src/hmac.ts
+ */
+/**
+ * HMAC: RFC2104 message authentication code.
+ * @module
+ */
+
+
+class _HMAC {
+    constructor(hash, key) {
+        Object.defineProperty(this, "oHash", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "iHash", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "blockLen", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "outputLen", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "finished", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        Object.defineProperty(this, "destroyed", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        ahash(hash);
+        noble_abytes(key, undefined, "key");
+        this.iHash = hash.create();
+        if (typeof this.iHash.update !== "function") {
+            throw new Error("Expected instance of class which extends utils.Hash");
+        }
+        this.blockLen = this.iHash.blockLen;
+        this.outputLen = this.iHash.outputLen;
+        const blockLen = this.blockLen;
+        const pad = new Uint8Array(blockLen);
+        // blockLen can be bigger than outputLen
+        pad.set(key.length > blockLen ? hash.create().update(key).digest() : key);
+        for (let i = 0; i < pad.length; i++)
+            pad[i] ^= 0x36;
+        this.iHash.update(pad);
+        // By doing update (processing of first block) of outer hash here we can re-use it between multiple calls via clone
+        this.oHash = hash.create();
+        // Undo internal XOR && apply outer XOR
+        for (let i = 0; i < pad.length; i++)
+            pad[i] ^= 0x36 ^ 0x5c;
+        this.oHash.update(pad);
+        noble_clean(pad);
+    }
+    update(buf) {
+        noble_aexists(this);
+        this.iHash.update(buf);
+        return this;
+    }
+    digestInto(out) {
+        noble_aexists(this);
+        noble_abytes(out, this.outputLen, "output");
+        this.finished = true;
+        this.iHash.digestInto(out);
+        this.oHash.update(out);
+        this.oHash.digestInto(out);
+        this.destroy();
+    }
+    digest() {
+        const out = new Uint8Array(this.oHash.outputLen);
+        this.digestInto(out);
+        return out;
+    }
+    _cloneInto(to) {
+        // Create new instance without calling constructor since key already in state and we don't know it.
+        to ||= Object.create(Object.getPrototypeOf(this), {});
+        const { oHash, iHash, finished, destroyed, blockLen, outputLen } = this;
+        to = to;
+        to.finished = finished;
+        to.destroyed = destroyed;
+        to.blockLen = blockLen;
+        to.outputLen = outputLen;
+        to.oHash = oHash._cloneInto(to.oHash);
+        to.iHash = iHash._cloneInto(to.iHash);
+        return to;
+    }
+    clone() {
+        return this._cloneInto();
+    }
+    destroy() {
+        this.destroyed = true;
+        this.oHash.destroy();
+        this.iHash.destroy();
+    }
+}
+/**
+ * HMAC: RFC2104 message authentication code.
+ * @param hash - function that would be used e.g. sha256
+ * @param key - message key
+ * @param message - message data
+ * @example
+ * import { hmac } from '@noble/hashes/hmac';
+ * import { sha256 } from '@noble/hashes/sha2';
+ * const mac1 = hmac(sha256, 'key', 'message');
+ */
+const hmac = (hash, key, message) => new _HMAC(hash, key).update(message).digest();
+hmac.create = (hash, key) => new _HMAC(hash, key);
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/hash/md.js
+// deno-lint-ignore-file no-explicit-any
+/**
+ * This file is based on noble-hashes (https://github.com/paulmillr/noble-hashes).
+ *
+ * noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-hashes/blob/2e0c00e1aa134082ba1380bf3afb8b1641f60fed/src/_md.ts
+ */
+/**
+ * Internal Merkle-Damgard hash utils.
+ * @module
+ */
+
+/** Choice: a ? b : c */
+function Chi(a, b, c) {
+    return (a & b) ^ (~a & c);
+}
+/** Majority function, true if any two inputs is true. */
+function Maj(a, b, c) {
+    return (a & b) ^ (a & c) ^ (b & c);
+}
+/**
+ * Merkle-Damgard hash construction base class.
+ * Could be used to create MD5, RIPEMD, SHA1, SHA2.
+ */
+class HashMD {
+    constructor(blockLen, outputLen, padOffset, isLE) {
+        Object.defineProperty(this, "blockLen", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "outputLen", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "padOffset", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "isLE", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // For partial updates less than block size
+        Object.defineProperty(this, "buffer", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "view", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "finished", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        Object.defineProperty(this, "length", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "pos", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "destroyed", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        this.blockLen = blockLen;
+        this.outputLen = outputLen;
+        this.padOffset = padOffset;
+        this.isLE = isLE;
+        this.buffer = new Uint8Array(blockLen);
+        this.view = createView(this.buffer);
+    }
+    update(data) {
+        noble_aexists(this);
+        noble_abytes(data);
+        const { view, buffer, blockLen } = this;
+        const len = data.length;
+        for (let pos = 0; pos < len;) {
+            const take = Math.min(blockLen - this.pos, len - pos);
+            // Fast path: we have at least one block in input, cast it to view and process
+            if (take === blockLen) {
+                const dataView = createView(data);
+                for (; blockLen <= len - pos; pos += blockLen) {
+                    this.process(dataView, pos);
+                }
+                continue;
+            }
+            buffer.set(data.subarray(pos, pos + take), this.pos);
+            this.pos += take;
+            pos += take;
+            if (this.pos === blockLen) {
+                this.process(view, 0);
+                this.pos = 0;
+            }
+        }
+        this.length += data.length;
+        this.roundClean();
+        return this;
+    }
+    digestInto(out) {
+        noble_aexists(this);
+        noble_aoutput(out, this);
+        this.finished = true;
+        // Padding
+        // We can avoid allocation of buffer for padding completely if it
+        // was previously not allocated here. But it won't change performance.
+        const { buffer, view, blockLen, isLE } = this;
+        let { pos } = this;
+        // append the bit '1' to the message
+        buffer[pos++] = 0b10000000;
+        noble_clean(this.buffer.subarray(pos));
+        // we have less than padOffset left in buffer, so we cannot put length in
+        // current block, need process it and pad again
+        if (this.padOffset > blockLen - pos) {
+            this.process(view, 0);
+            pos = 0;
+        }
+        // Pad until full block byte with zeros
+        for (let i = pos; i < blockLen; i++)
+            buffer[i] = 0;
+        // Note: sha512 requires length to be 128bit integer, but length in JS will overflow before that
+        // You need to write around 2 exabytes (u64_max / 8 / (1024**6)) for this to happen.
+        // So we just write lowest 64 bits of that value.
+        view.setBigUint64(blockLen - 8, numberToBigint(this.length * 8), isLE);
+        this.process(view, 0);
+        const oview = createView(out);
+        const len = this.outputLen;
+        // NOTE: we do division by 4 later, which must be fused in single op with modulo by JIT
+        if (len % 4)
+            throw new Error("_sha2: outputLen must be aligned to 32bit");
+        const outLen = len / 4;
+        const state = this.get();
+        if (outLen > state.length) {
+            throw new Error("_sha2: outputLen bigger than state");
+        }
+        for (let i = 0; i < outLen; i++)
+            oview.setUint32(4 * i, state[i], isLE);
+    }
+    digest() {
+        const { buffer, outputLen } = this;
+        this.digestInto(buffer);
+        const res = buffer.slice(0, outputLen);
+        this.destroy();
+        return res;
+    }
+    _cloneInto(to) {
+        to ||= new this.constructor();
+        to.set(...this.get());
+        const { blockLen, buffer, length, finished, destroyed, pos } = this;
+        to.destroyed = destroyed;
+        to.finished = finished;
+        to.length = length;
+        to.pos = pos;
+        if (length % blockLen)
+            to.buffer.set(buffer);
+        return to;
+    }
+    clone() {
+        return this._cloneInto();
+    }
+}
+/**
+ * Initial SHA-2 state: fractional parts of square roots of first 16 primes 2..53.
+ * Check out `test/misc/sha2-gen-iv.js` for recomputation guide.
+ */
+/** Initial SHA256 state. Bits 0..32 of frac part of sqrt of primes 2..19 */
+const SHA256_IV = /* @__PURE__ */ Uint32Array.from([
+    0x6a09e667,
+    0xbb67ae85,
+    0x3c6ef372,
+    0xa54ff53a,
+    0x510e527f,
+    0x9b05688c,
+    0x1f83d9ab,
+    0x5be0cd19,
+]);
+/** Initial SHA384 state. Bits 0..64 of frac part of sqrt of primes 23..53 */
+const SHA384_IV = /* @__PURE__ */ Uint32Array.from([
+    0xcbbb9d5d,
+    0xc1059ed8,
+    0x629a292a,
+    0x367cd507,
+    0x9159015a,
+    0x3070dd17,
+    0x152fecd8,
+    0xf70e5939,
+    0x67332667,
+    0xffc00b31,
+    0x8eb44a87,
+    0x68581511,
+    0xdb0c2e0d,
+    0x64f98fa7,
+    0x47b5481d,
+    0xbefa4fa4,
+]);
+/** Initial SHA512 state. Bits 0..64 of frac part of sqrt of primes 2..19 */
+const SHA512_IV = /* @__PURE__ */ Uint32Array.from([
+    0x6a09e667,
+    0xf3bcc908,
+    0xbb67ae85,
+    0x84caa73b,
+    0x3c6ef372,
+    0xfe94f82b,
+    0xa54ff53a,
+    0x5f1d36f1,
+    0x510e527f,
+    0xade682d1,
+    0x9b05688c,
+    0x2b3e6c1f,
+    0x1f83d9ab,
+    0xfb41bd6b,
+    0x5be0cd19,
+    0x137e2179,
+]);
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/hash/u64.js
+/**
+ * This file is based on noble-hashes (https://github.com/paulmillr/noble-hashes).
+ *
+ * noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-hashes/blob/4e358a46d682adfb005ae6314ec999f2513086b9/src/_u64.ts
+ */
+/**
+ * Internal helpers for u64. BigUint64Array is too slow as per 2025, so we implement it using Uint32Array.
+ * @todo re-check https://issues.chromium.org/issues/42212588
+ * @module
+ */
+const U32_MASK64 = 0xffffffffn;
+const _32n = 32n;
+function fromBig(n, le = false) {
+    if (le) {
+        return { h: Number(n & U32_MASK64), l: Number((n >> _32n) & U32_MASK64) };
+    }
+    return {
+        h: Number((n >> _32n) & U32_MASK64) | 0,
+        l: Number(n & U32_MASK64) | 0,
+    };
+}
+function split(lst, le = false) {
+    const len = lst.length;
+    const Ah = new Uint32Array(len);
+    const Al = new Uint32Array(len);
+    for (let i = 0; i < len; i++) {
+        const { h, l } = fromBig(lst[i], le);
+        [Ah[i], Al[i]] = [h, l];
+    }
+    return [Ah, Al];
+}
+const toBig = (h, l) => (BigInt(h >>> 0) << _32n) | BigInt(l >>> 0);
+// for Shift in [0, 32)
+const shrSH = (h, _l, s) => h >>> s;
+const shrSL = (h, l, s) => (h << (32 - s)) | (l >>> s);
+// Right rotate for Shift in [1, 32)
+const rotrSH = (h, l, s) => (h >>> s) | (l << (32 - s));
+const rotrSL = (h, l, s) => (h << (32 - s)) | (l >>> s);
+// Right rotate for Shift in (32, 64), NOTE: 32 is special case.
+const rotrBH = (h, l, s) => (h << (64 - s)) | (l >>> (s - 32));
+const rotrBL = (h, l, s) => (h >>> (s - 32)) | (l << (64 - s));
+// Right rotate for shift===32 (just swaps l&h)
+const rotr32H = (_h, l) => l;
+const rotr32L = (h, _l) => h;
+// Left rotate for Shift in [1, 32)
+const u64_rotlSH = (h, l, s) => (h << s) | (l >>> (32 - s));
+const u64_rotlSL = (h, l, s) => (l << s) | (h >>> (32 - s));
+// Left rotate for Shift in (32, 64), NOTE: 32 is special case.
+const u64_rotlBH = (h, l, s) => (l << (s - 32)) | (h >>> (64 - s));
+const u64_rotlBL = (h, l, s) => (h << (s - 32)) | (l >>> (64 - s));
+// JS uses 32-bit signed integers for bitwise operations which means we cannot
+// simple take carry out of low bit sum by shift, we need to use division.
+function add(Ah, Al, Bh, Bl) {
+    const l = (Al >>> 0) + (Bl >>> 0);
+    return { h: (Ah + Bh + ((l / 2 ** 32) | 0)) | 0, l: l | 0 };
+}
+// Addition with more than 2 elements
+const add3L = (Al, Bl, Cl) => (Al >>> 0) + (Bl >>> 0) + (Cl >>> 0);
+const add3H = (low, Ah, Bh, Ch) => (Ah + Bh + Ch + ((low / 2 ** 32) | 0)) | 0;
+const add4L = (Al, Bl, Cl, Dl) => (Al >>> 0) + (Bl >>> 0) + (Cl >>> 0) + (Dl >>> 0);
+const add4H = (low, Ah, Bh, Ch, Dh) => (Ah + Bh + Ch + Dh + ((low / 2 ** 32) | 0)) | 0;
+const add5L = (Al, Bl, Cl, Dl, El) => (Al >>> 0) + (Bl >>> 0) + (Cl >>> 0) + (Dl >>> 0) + (El >>> 0);
+const add5H = (low, Ah, Bh, Ch, Dh, Eh) => (Ah + Bh + Ch + Dh + Eh + ((low / 2 ** 32) | 0)) | 0;
+// prettier-ignore
+
+// prettier-ignore
+const u64 = {
+    fromBig,
+    split,
+    toBig,
+    shrSH,
+    shrSL,
+    rotrSH,
+    rotrSL,
+    rotrBH,
+    rotrBL,
+    rotr32H,
+    rotr32L,
+    rotlSH: u64_rotlSH,
+    rotlSL: u64_rotlSL,
+    rotlBH: u64_rotlBH,
+    rotlBL: u64_rotlBL,
+    add,
+    add3L,
+    add3H,
+    add4L,
+    add4H,
+    add5H,
+    add5L,
+};
+/* harmony default export */ const hash_u64 = ((/* unused pure expression or super */ null && (u64)));
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/hash/sha2.js
+/**
+ * This file is based on noble-hashes (https://github.com/paulmillr/noble-hashes).
+ *
+ * noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-hashes/blob/2e0c00e1aa134082ba1380bf3afb8b1641f60fed/src/sha2.ts
+ */
+/**
+ * SHA2 hash function. A.k.a. sha256, sha384, sha512, sha512_224, sha512_256.
+ * SHA256 is the fastest hash implementable in JS, even faster than Blake3.
+ * Check out [RFC 4634](https://www.rfc-editor.org/rfc/rfc4634) and
+ * [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf).
+ * @module
+ */
+
+
+
+
+/**
+ * Round constants:
+ * First 32 bits of fractional parts of the cube roots of the first 64 primes 2..311)
+ */
+const SHA256_K = /* @__PURE__ */ Uint32Array.from([
+    0x428a2f98,
+    0x71374491,
+    0xb5c0fbcf,
+    0xe9b5dba5,
+    0x3956c25b,
+    0x59f111f1,
+    0x923f82a4,
+    0xab1c5ed5,
+    0xd807aa98,
+    0x12835b01,
+    0x243185be,
+    0x550c7dc3,
+    0x72be5d74,
+    0x80deb1fe,
+    0x9bdc06a7,
+    0xc19bf174,
+    0xe49b69c1,
+    0xefbe4786,
+    0x0fc19dc6,
+    0x240ca1cc,
+    0x2de92c6f,
+    0x4a7484aa,
+    0x5cb0a9dc,
+    0x76f988da,
+    0x983e5152,
+    0xa831c66d,
+    0xb00327c8,
+    0xbf597fc7,
+    0xc6e00bf3,
+    0xd5a79147,
+    0x06ca6351,
+    0x14292967,
+    0x27b70a85,
+    0x2e1b2138,
+    0x4d2c6dfc,
+    0x53380d13,
+    0x650a7354,
+    0x766a0abb,
+    0x81c2c92e,
+    0x92722c85,
+    0xa2bfe8a1,
+    0xa81a664b,
+    0xc24b8b70,
+    0xc76c51a3,
+    0xd192e819,
+    0xd6990624,
+    0xf40e3585,
+    0x106aa070,
+    0x19a4c116,
+    0x1e376c08,
+    0x2748774c,
+    0x34b0bcb5,
+    0x391c0cb3,
+    0x4ed8aa4a,
+    0x5b9cca4f,
+    0x682e6ff3,
+    0x748f82ee,
+    0x78a5636f,
+    0x84c87814,
+    0x8cc70208,
+    0x90befffa,
+    0xa4506ceb,
+    0xbef9a3f7,
+    0xc67178f2,
+]);
+/** Reusable temporary buffer. "W" comes straight from spec. */
+const SHA256_W = /* @__PURE__ */ new Uint32Array(64);
+/** Internal 32-byte base SHA2 hash class. */
+class SHA2_32B extends HashMD {
+    constructor(outputLen) {
+        super(64, outputLen, 8, false);
+    }
+    get() {
+        const { A, B, C, D, E, F, G, H } = this;
+        return [A, B, C, D, E, F, G, H];
+    }
+    set(A, B, C, D, E, F, G, H) {
+        this.A = A | 0;
+        this.B = B | 0;
+        this.C = C | 0;
+        this.D = D | 0;
+        this.E = E | 0;
+        this.F = F | 0;
+        this.G = G | 0;
+        this.H = H | 0;
+    }
+    process(view, offset) {
+        // Extend the first 16 words into the remaining 48 words w[16..63] of the message schedule array
+        for (let i = 0; i < 16; i++, offset += 4) {
+            SHA256_W[i] = view.getUint32(offset, false);
+        }
+        for (let i = 16; i < 64; i++) {
+            const W15 = SHA256_W[i - 15];
+            const W2 = SHA256_W[i - 2];
+            const s0 = rotr(W15, 7) ^ rotr(W15, 18) ^ (W15 >>> 3);
+            const s1 = rotr(W2, 17) ^ rotr(W2, 19) ^ (W2 >>> 10);
+            SHA256_W[i] = (s1 + SHA256_W[i - 7] + s0 + SHA256_W[i - 16]) | 0;
+        }
+        // Compression function main loop, 64 rounds
+        let { A, B, C, D, E, F, G, H } = this;
+        for (let i = 0; i < 64; i++) {
+            const sigma1 = rotr(E, 6) ^ rotr(E, 11) ^ rotr(E, 25);
+            const T1 = (H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i]) | 0;
+            const sigma0 = rotr(A, 2) ^ rotr(A, 13) ^ rotr(A, 22);
+            const T2 = (sigma0 + Maj(A, B, C)) | 0;
+            H = G;
+            G = F;
+            F = E;
+            E = (D + T1) | 0;
+            D = C;
+            C = B;
+            B = A;
+            A = (T1 + T2) | 0;
+        }
+        // Add the compressed chunk to the current hash value
+        A = (A + this.A) | 0;
+        B = (B + this.B) | 0;
+        C = (C + this.C) | 0;
+        D = (D + this.D) | 0;
+        E = (E + this.E) | 0;
+        F = (F + this.F) | 0;
+        G = (G + this.G) | 0;
+        H = (H + this.H) | 0;
+        this.set(A, B, C, D, E, F, G, H);
+    }
+    roundClean() {
+        noble_clean(SHA256_W);
+    }
+    destroy() {
+        this.set(0, 0, 0, 0, 0, 0, 0, 0);
+        noble_clean(this.buffer);
+    }
+}
+/** Internal SHA2-256 hash class. */
+class _SHA256 extends SHA2_32B {
+    constructor() {
+        super(32);
+        // We cannot use array here since array allows indexing by variable
+        // which means optimizer/compiler cannot use registers.
+        Object.defineProperty(this, "A", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[0] | 0
+        });
+        Object.defineProperty(this, "B", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[1] | 0
+        });
+        Object.defineProperty(this, "C", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[2] | 0
+        });
+        Object.defineProperty(this, "D", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[3] | 0
+        });
+        Object.defineProperty(this, "E", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[4] | 0
+        });
+        Object.defineProperty(this, "F", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[5] | 0
+        });
+        Object.defineProperty(this, "G", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[6] | 0
+        });
+        Object.defineProperty(this, "H", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA256_IV[7] | 0
+        });
+    }
+}
+// SHA2-512 is slower than sha256 in js because u64 operations are slow.
+// Round contants
+// First 32 bits of the fractional parts of the cube roots of the first 80 primes 2..409
+const K512 = /* @__PURE__ */ (() => split([
+    0x428a2f98d728ae22n,
+    0x7137449123ef65cdn,
+    0xb5c0fbcfec4d3b2fn,
+    0xe9b5dba58189dbbcn,
+    0x3956c25bf348b538n,
+    0x59f111f1b605d019n,
+    0x923f82a4af194f9bn,
+    0xab1c5ed5da6d8118n,
+    0xd807aa98a3030242n,
+    0x12835b0145706fben,
+    0x243185be4ee4b28cn,
+    0x550c7dc3d5ffb4e2n,
+    0x72be5d74f27b896fn,
+    0x80deb1fe3b1696b1n,
+    0x9bdc06a725c71235n,
+    0xc19bf174cf692694n,
+    0xe49b69c19ef14ad2n,
+    0xefbe4786384f25e3n,
+    0x0fc19dc68b8cd5b5n,
+    0x240ca1cc77ac9c65n,
+    0x2de92c6f592b0275n,
+    0x4a7484aa6ea6e483n,
+    0x5cb0a9dcbd41fbd4n,
+    0x76f988da831153b5n,
+    0x983e5152ee66dfabn,
+    0xa831c66d2db43210n,
+    0xb00327c898fb213fn,
+    0xbf597fc7beef0ee4n,
+    0xc6e00bf33da88fc2n,
+    0xd5a79147930aa725n,
+    0x06ca6351e003826fn,
+    0x142929670a0e6e70n,
+    0x27b70a8546d22ffcn,
+    0x2e1b21385c26c926n,
+    0x4d2c6dfc5ac42aedn,
+    0x53380d139d95b3dfn,
+    0x650a73548baf63den,
+    0x766a0abb3c77b2a8n,
+    0x81c2c92e47edaee6n,
+    0x92722c851482353bn,
+    0xa2bfe8a14cf10364n,
+    0xa81a664bbc423001n,
+    0xc24b8b70d0f89791n,
+    0xc76c51a30654be30n,
+    0xd192e819d6ef5218n,
+    0xd69906245565a910n,
+    0xf40e35855771202an,
+    0x106aa07032bbd1b8n,
+    0x19a4c116b8d2d0c8n,
+    0x1e376c085141ab53n,
+    0x2748774cdf8eeb99n,
+    0x34b0bcb5e19b48a8n,
+    0x391c0cb3c5c95a63n,
+    0x4ed8aa4ae3418acbn,
+    0x5b9cca4f7763e373n,
+    0x682e6ff3d6b2b8a3n,
+    0x748f82ee5defb2fcn,
+    0x78a5636f43172f60n,
+    0x84c87814a1f0ab72n,
+    0x8cc702081a6439ecn,
+    0x90befffa23631e28n,
+    0xa4506cebde82bde9n,
+    0xbef9a3f7b2c67915n,
+    0xc67178f2e372532bn,
+    0xca273eceea26619cn,
+    0xd186b8c721c0c207n,
+    0xeada7dd6cde0eb1en,
+    0xf57d4f7fee6ed178n,
+    0x06f067aa72176fban,
+    0x0a637dc5a2c898a6n,
+    0x113f9804bef90daen,
+    0x1b710b35131c471bn,
+    0x28db77f523047d84n,
+    0x32caab7b40c72493n,
+    0x3c9ebe0a15c9bebcn,
+    0x431d67c49c100d4cn,
+    0x4cc5d4becb3e42b6n,
+    0x597f299cfc657e2an,
+    0x5fcb6fab3ad6faecn,
+    0x6c44198c4a475817n,
+]))();
+const SHA512_Kh = /* @__PURE__ */ (() => K512[0])();
+const SHA512_Kl = /* @__PURE__ */ (() => K512[1])();
+// Reusable temporary buffers
+const SHA512_W_H = /* @__PURE__ */ new Uint32Array(80);
+const SHA512_W_L = /* @__PURE__ */ new Uint32Array(80);
+/** Internal 64-byte base SHA2 hash class. */
+class SHA2_64B extends HashMD {
+    constructor(outputLen) {
+        super(128, outputLen, 16, false);
+    }
+    get() {
+        const { Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl } = this;
+        return [Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl];
+    }
+    set(Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl) {
+        this.Ah = Ah | 0;
+        this.Al = Al | 0;
+        this.Bh = Bh | 0;
+        this.Bl = Bl | 0;
+        this.Ch = Ch | 0;
+        this.Cl = Cl | 0;
+        this.Dh = Dh | 0;
+        this.Dl = Dl | 0;
+        this.Eh = Eh | 0;
+        this.El = El | 0;
+        this.Fh = Fh | 0;
+        this.Fl = Fl | 0;
+        this.Gh = Gh | 0;
+        this.Gl = Gl | 0;
+        this.Hh = Hh | 0;
+        this.Hl = Hl | 0;
+    }
+    process(view, offset) {
+        // Extend the first 16 words into the remaining 64 words w[16..79] of the message schedule array
+        for (let i = 0; i < 16; i++, offset += 4) {
+            SHA512_W_H[i] = view.getUint32(offset);
+            SHA512_W_L[i] = view.getUint32(offset += 4);
+        }
+        for (let i = 16; i < 80; i++) {
+            // s0 := (w[i-15] rightrotate 1) xor (w[i-15] rightrotate 8) xor (w[i-15] rightshift 7)
+            const W15h = SHA512_W_H[i - 15] | 0;
+            const W15l = SHA512_W_L[i - 15] | 0;
+            const s0h = rotrSH(W15h, W15l, 1) ^ rotrSH(W15h, W15l, 8) ^
+                shrSH(W15h, W15l, 7);
+            const s0l = rotrSL(W15h, W15l, 1) ^ rotrSL(W15h, W15l, 8) ^
+                shrSL(W15h, W15l, 7);
+            // s1 := (w[i-2] rightrotate 19) xor (w[i-2] rightrotate 61) xor (w[i-2] rightshift 6)
+            const W2h = SHA512_W_H[i - 2] | 0;
+            const W2l = SHA512_W_L[i - 2] | 0;
+            const s1h = rotrSH(W2h, W2l, 19) ^ rotrBH(W2h, W2l, 61) ^
+                shrSH(W2h, W2l, 6);
+            const s1l = rotrSL(W2h, W2l, 19) ^ rotrBL(W2h, W2l, 61) ^
+                shrSL(W2h, W2l, 6);
+            // SHA256_W[i] = s0 + s1 + SHA256_W[i - 7] + SHA256_W[i - 16];
+            const SUMl = add4L(s0l, s1l, SHA512_W_L[i - 7], SHA512_W_L[i - 16]);
+            const SUMh = add4H(SUMl, s0h, s1h, SHA512_W_H[i - 7], SHA512_W_H[i - 16]);
+            SHA512_W_H[i] = SUMh | 0;
+            SHA512_W_L[i] = SUMl | 0;
+        }
+        let { Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl } = this;
+        // Compression function main loop, 80 rounds
+        for (let i = 0; i < 80; i++) {
+            // S1 := (e rightrotate 14) xor (e rightrotate 18) xor (e rightrotate 41)
+            const sigma1h = rotrSH(Eh, El, 14) ^ rotrSH(Eh, El, 18) ^
+                rotrBH(Eh, El, 41);
+            const sigma1l = rotrSL(Eh, El, 14) ^ rotrSL(Eh, El, 18) ^
+                rotrBL(Eh, El, 41);
+            //const T1 = (H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i]) | 0;
+            const CHIh = (Eh & Fh) ^ (~Eh & Gh);
+            const CHIl = (El & Fl) ^ (~El & Gl);
+            // T1 = H + sigma1 + Chi(E, F, G) + SHA512_K[i] + SHA512_W[i]
+            const T1ll = add5L(Hl, sigma1l, CHIl, SHA512_Kl[i], SHA512_W_L[i]);
+            const T1h = add5H(T1ll, Hh, sigma1h, CHIh, SHA512_Kh[i], SHA512_W_H[i]);
+            const T1l = T1ll | 0;
+            // S0 := (a rightrotate 28) xor (a rightrotate 34) xor (a rightrotate 39)
+            const sigma0h = rotrSH(Ah, Al, 28) ^ rotrBH(Ah, Al, 34) ^
+                rotrBH(Ah, Al, 39);
+            const sigma0l = rotrSL(Ah, Al, 28) ^ rotrBL(Ah, Al, 34) ^
+                rotrBL(Ah, Al, 39);
+            const MAJh = (Ah & Bh) ^ (Ah & Ch) ^ (Bh & Ch);
+            const MAJl = (Al & Bl) ^ (Al & Cl) ^ (Bl & Cl);
+            Hh = Gh | 0;
+            Hl = Gl | 0;
+            Gh = Fh | 0;
+            Gl = Fl | 0;
+            Fh = Eh | 0;
+            Fl = El | 0;
+            ({ h: Eh, l: El } = add(Dh | 0, Dl | 0, T1h | 0, T1l | 0));
+            Dh = Ch | 0;
+            Dl = Cl | 0;
+            Ch = Bh | 0;
+            Cl = Bl | 0;
+            Bh = Ah | 0;
+            Bl = Al | 0;
+            const All = add3L(T1l, sigma0l, MAJl);
+            Ah = add3H(All, T1h, sigma0h, MAJh);
+            Al = All | 0;
+        }
+        // Add the compressed chunk to the current hash value
+        ({ h: Ah, l: Al } = add(this.Ah | 0, this.Al | 0, Ah | 0, Al | 0));
+        ({ h: Bh, l: Bl } = add(this.Bh | 0, this.Bl | 0, Bh | 0, Bl | 0));
+        ({ h: Ch, l: Cl } = add(this.Ch | 0, this.Cl | 0, Ch | 0, Cl | 0));
+        ({ h: Dh, l: Dl } = add(this.Dh | 0, this.Dl | 0, Dh | 0, Dl | 0));
+        ({ h: Eh, l: El } = add(this.Eh | 0, this.El | 0, Eh | 0, El | 0));
+        ({ h: Fh, l: Fl } = add(this.Fh | 0, this.Fl | 0, Fh | 0, Fl | 0));
+        ({ h: Gh, l: Gl } = add(this.Gh | 0, this.Gl | 0, Gh | 0, Gl | 0));
+        ({ h: Hh, l: Hl } = add(this.Hh | 0, this.Hl | 0, Hh | 0, Hl | 0));
+        this.set(Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl);
+    }
+    roundClean() {
+        noble_clean(SHA512_W_H, SHA512_W_L);
+    }
+    destroy() {
+        noble_clean(this.buffer);
+        this.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
+}
+/** Internal SHA2-512 hash class. */
+class _SHA512 extends SHA2_64B {
+    constructor() {
+        super(64);
+        Object.defineProperty(this, "Ah", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[0] | 0
+        });
+        Object.defineProperty(this, "Al", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[1] | 0
+        });
+        Object.defineProperty(this, "Bh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[2] | 0
+        });
+        Object.defineProperty(this, "Bl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[3] | 0
+        });
+        Object.defineProperty(this, "Ch", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[4] | 0
+        });
+        Object.defineProperty(this, "Cl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[5] | 0
+        });
+        Object.defineProperty(this, "Dh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[6] | 0
+        });
+        Object.defineProperty(this, "Dl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[7] | 0
+        });
+        Object.defineProperty(this, "Eh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[8] | 0
+        });
+        Object.defineProperty(this, "El", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[9] | 0
+        });
+        Object.defineProperty(this, "Fh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[10] | 0
+        });
+        Object.defineProperty(this, "Fl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[11] | 0
+        });
+        Object.defineProperty(this, "Gh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[12] | 0
+        });
+        Object.defineProperty(this, "Gl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[13] | 0
+        });
+        Object.defineProperty(this, "Hh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[14] | 0
+        });
+        Object.defineProperty(this, "Hl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA512_IV[15] | 0
+        });
+    }
+}
+class _SHA384 extends SHA2_64B {
+    constructor() {
+        super(48);
+        Object.defineProperty(this, "Ah", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[0] | 0
+        });
+        Object.defineProperty(this, "Al", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[1] | 0
+        });
+        Object.defineProperty(this, "Bh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[2] | 0
+        });
+        Object.defineProperty(this, "Bl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[3] | 0
+        });
+        Object.defineProperty(this, "Ch", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[4] | 0
+        });
+        Object.defineProperty(this, "Cl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[5] | 0
+        });
+        Object.defineProperty(this, "Dh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[6] | 0
+        });
+        Object.defineProperty(this, "Dl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[7] | 0
+        });
+        Object.defineProperty(this, "Eh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[8] | 0
+        });
+        Object.defineProperty(this, "El", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[9] | 0
+        });
+        Object.defineProperty(this, "Fh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[10] | 0
+        });
+        Object.defineProperty(this, "Fl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[11] | 0
+        });
+        Object.defineProperty(this, "Gh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[12] | 0
+        });
+        Object.defineProperty(this, "Gl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[13] | 0
+        });
+        Object.defineProperty(this, "Hh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[14] | 0
+        });
+        Object.defineProperty(this, "Hl", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: SHA384_IV[15] | 0
+        });
+    }
+}
+/**
+ * SHA2-256 hash function from RFC 4634. In JS it's the fastest: even faster than Blake3. Some info:
+ *
+ * - Trying 2^128 hashes would get 50% chance of collision, using birthday attack.
+ * - BTC network is doing 2^70 hashes/sec (2^95 hashes/year) as per 2025.
+ * - Each sha256 hash is executing 2^18 bit operations.
+ * - Good 2024 ASICs can do 200Th/sec with 3500 watts of power, corresponding to 2^36 hashes/joule.
+ */
+const sha2_sha256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA256(), 
+/* @__PURE__ */ oidNist(0x01))));
+/** SHA2-512 hash function from RFC 4634. */
+const sha512 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA512(), 
+/* @__PURE__ */ oidNist(0x03))));
+/** SHA2-384 hash function from RFC 4634. */
+const sha384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA384(), 
+/* @__PURE__ */ oidNist(0x02))));
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/hash/sha3.js
+/**
+ * This file is based on noble-hashes (https://github.com/paulmillr/noble-hashes).
+ *
+ * noble-hashes - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-hashes/blob/4e358a46d682adfb005ae6314ec999f2513086b9/src/sha3.ts
+ */
+/**
+ * SHA3 (keccak) hash function, based on a new "Sponge function" design.
+ * Different from older hashes, the internal state is bigger than output size.
+ *
+ * Check out [FIPS-202](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.202.pdf),
+ * [Website](https://keccak.team/keccak.html),
+ * [the differences between SHA-3 and Keccak](https://crypto.stackexchange.com/questions/15727/what-are-the-key-differences-between-the-draft-sha-3-standard-and-the-keccak-sub).
+ *
+ * Check out `sha3-addons` module for cSHAKE, k12, and others.
+ * @module
+ */
+
+
+
+// No __PURE__ annotations in sha3 header:
+// EVERYTHING is in fact used on every export.
+// Various per round constants calculations
+const _0n = 0n;
+const _1n = 1n;
+const _2n = 2n;
+const _7n = 7n;
+const _256n = 256n;
+const _0x71n = 0x71n;
+const SHA3_PI = [];
+const SHA3_ROTL = [];
+const _SHA3_IOTA = []; // no pure annotation: var is always used
+for (let round = 0, R = _1n, x = 1, y = 0; round < 24; round++) {
+    // Pi
+    [x, y] = [y, (2 * x + 3 * y) % 5];
+    SHA3_PI.push(2 * (5 * y + x));
+    // Rotational
+    SHA3_ROTL.push((((round + 1) * (round + 2)) / 2) % 64);
+    // Iota
+    let t = _0n;
+    for (let j = 0; j < 7; j++) {
+        R = ((R << _1n) ^ ((R >> _7n) * _0x71n)) % _256n;
+        if (R & _2n)
+            t ^= _1n << ((_1n << BigInt(j)) - _1n);
+    }
+    _SHA3_IOTA.push(t);
+}
+const IOTAS = split(_SHA3_IOTA, true);
+const SHA3_IOTA_H = IOTAS[0];
+const SHA3_IOTA_L = IOTAS[1];
+// Left rotation (without 0, 32, 64)
+const rotlH = (h, l, s) => (s > 32 ? rotlBH(h, l, s) : rotlSH(h, l, s));
+const rotlL = (h, l, s) => (s > 32 ? rotlBL(h, l, s) : rotlSL(h, l, s));
+/** `keccakf1600` internal function, additionally allows to adjust round count. */
+function keccakP(s, rounds = 24, B) {
+    if (!B)
+        B = new Uint32Array(10);
+    // NOTE: all indices are x2 since we store state as u32 instead of u64 (bigints to slow in js)
+    for (let round = 24 - rounds; round < 24; round++) {
+        // Theta θ
+        for (let x = 0; x < 10; x++) {
+            B[x] = s[x] ^ s[x + 10] ^ s[x + 20] ^ s[x + 30] ^ s[x + 40];
+        }
+        // for (let x = 0; x < 10; x += 2) {
+        //   const idx1 = (x + 8) % 10;
+        //   const idx0 = (x + 2) % 10;
+        //   const B0 = B[idx0];
+        //   const B1 = B[idx0 + 1];
+        //   const Th = rotlH(B0, B1, 1) ^ B[idx1];
+        //   const Tl = rotlL(B0, B1, 1) ^ B[idx1 + 1];
+        //   for (let y = 0; y < 50; y += 10) {
+        //     s[x + y] ^= Th;
+        //     s[x + y + 1] ^= Tl;
+        //   }
+        // }
+        { // x=0: idx0=2, idx1=8
+            const Th = rotlH(B[2], B[3], 1) ^ B[8];
+            const Tl = rotlL(B[2], B[3], 1) ^ B[9];
+            s[0] ^= Th;
+            s[1] ^= Tl;
+            s[10] ^= Th;
+            s[11] ^= Tl;
+            s[20] ^= Th;
+            s[21] ^= Tl;
+            s[30] ^= Th;
+            s[31] ^= Tl;
+            s[40] ^= Th;
+            s[41] ^= Tl;
+        }
+        { // x=2: idx0=4, idx1=0
+            const Th = rotlH(B[4], B[5], 1) ^ B[0];
+            const Tl = rotlL(B[4], B[5], 1) ^ B[1];
+            s[2] ^= Th;
+            s[3] ^= Tl;
+            s[12] ^= Th;
+            s[13] ^= Tl;
+            s[22] ^= Th;
+            s[23] ^= Tl;
+            s[32] ^= Th;
+            s[33] ^= Tl;
+            s[42] ^= Th;
+            s[43] ^= Tl;
+        }
+        { // x=4: idx0=6, idx1=2
+            const Th = rotlH(B[6], B[7], 1) ^ B[2];
+            const Tl = rotlL(B[6], B[7], 1) ^ B[3];
+            s[4] ^= Th;
+            s[5] ^= Tl;
+            s[14] ^= Th;
+            s[15] ^= Tl;
+            s[24] ^= Th;
+            s[25] ^= Tl;
+            s[34] ^= Th;
+            s[35] ^= Tl;
+            s[44] ^= Th;
+            s[45] ^= Tl;
+        }
+        { // x=6: idx0=8, idx1=4
+            const Th = rotlH(B[8], B[9], 1) ^ B[4];
+            const Tl = rotlL(B[8], B[9], 1) ^ B[5];
+            s[6] ^= Th;
+            s[7] ^= Tl;
+            s[16] ^= Th;
+            s[17] ^= Tl;
+            s[26] ^= Th;
+            s[27] ^= Tl;
+            s[36] ^= Th;
+            s[37] ^= Tl;
+            s[46] ^= Th;
+            s[47] ^= Tl;
+        }
+        { // x=8: idx0=0, idx1=6
+            const Th = rotlH(B[0], B[1], 1) ^ B[6];
+            const Tl = rotlL(B[0], B[1], 1) ^ B[7];
+            s[8] ^= Th;
+            s[9] ^= Tl;
+            s[18] ^= Th;
+            s[19] ^= Tl;
+            s[28] ^= Th;
+            s[29] ^= Tl;
+            s[38] ^= Th;
+            s[39] ^= Tl;
+            s[48] ^= Th;
+            s[49] ^= Tl;
+        }
+        // Rho (ρ) and Pi (π) — fully unrolled
+        let curH = s[2];
+        let curL = s[3];
+        // for (let t = 0; t < 24; t++) {
+        //   const shift = SHA3_ROTL[t];
+        //   const Th = rotlH(curH, curL, shift);
+        //   const Tl = rotlL(curH, curL, shift);
+        //   const PI = SHA3_PI[t];
+        //   curH = s[PI];
+        //   curL = s[PI + 1];
+        //   s[PI] = Th;
+        //   s[PI + 1] = Tl;
+        // }
+        let Th, Tl;
+        // t=0: shift=1(S), PI=20
+        Th = rotlSH(curH, curL, 1);
+        Tl = rotlSL(curH, curL, 1);
+        curH = s[20];
+        curL = s[21];
+        s[20] = Th;
+        s[21] = Tl;
+        // t=1: shift=3(S), PI=14
+        Th = rotlSH(curH, curL, 3);
+        Tl = rotlSL(curH, curL, 3);
+        curH = s[14];
+        curL = s[15];
+        s[14] = Th;
+        s[15] = Tl;
+        // t=2: shift=6(S), PI=22
+        Th = rotlSH(curH, curL, 6);
+        Tl = rotlSL(curH, curL, 6);
+        curH = s[22];
+        curL = s[23];
+        s[22] = Th;
+        s[23] = Tl;
+        // t=3: shift=10(S), PI=34
+        Th = rotlSH(curH, curL, 10);
+        Tl = rotlSL(curH, curL, 10);
+        curH = s[34];
+        curL = s[35];
+        s[34] = Th;
+        s[35] = Tl;
+        // t=4: shift=15(S), PI=36
+        Th = rotlSH(curH, curL, 15);
+        Tl = rotlSL(curH, curL, 15);
+        curH = s[36];
+        curL = s[37];
+        s[36] = Th;
+        s[37] = Tl;
+        // t=5: shift=21(S), PI=6
+        Th = rotlSH(curH, curL, 21);
+        Tl = rotlSL(curH, curL, 21);
+        curH = s[6];
+        curL = s[7];
+        s[6] = Th;
+        s[7] = Tl;
+        // t=6: shift=28(S), PI=10
+        Th = rotlSH(curH, curL, 28);
+        Tl = rotlSL(curH, curL, 28);
+        curH = s[10];
+        curL = s[11];
+        s[10] = Th;
+        s[11] = Tl;
+        // t=7: shift=36(B), PI=32
+        Th = rotlBH(curH, curL, 36);
+        Tl = rotlBL(curH, curL, 36);
+        curH = s[32];
+        curL = s[33];
+        s[32] = Th;
+        s[33] = Tl;
+        // t=8: shift=45(B), PI=16
+        Th = rotlBH(curH, curL, 45);
+        Tl = rotlBL(curH, curL, 45);
+        curH = s[16];
+        curL = s[17];
+        s[16] = Th;
+        s[17] = Tl;
+        // t=9: shift=55(B), PI=42
+        Th = rotlBH(curH, curL, 55);
+        Tl = rotlBL(curH, curL, 55);
+        curH = s[42];
+        curL = s[43];
+        s[42] = Th;
+        s[43] = Tl;
+        // t=10: shift=2(S), PI=48
+        Th = rotlSH(curH, curL, 2);
+        Tl = rotlSL(curH, curL, 2);
+        curH = s[48];
+        curL = s[49];
+        s[48] = Th;
+        s[49] = Tl;
+        // t=11: shift=14(S), PI=8
+        Th = rotlSH(curH, curL, 14);
+        Tl = rotlSL(curH, curL, 14);
+        curH = s[8];
+        curL = s[9];
+        s[8] = Th;
+        s[9] = Tl;
+        // t=12: shift=27(S), PI=30
+        Th = rotlSH(curH, curL, 27);
+        Tl = rotlSL(curH, curL, 27);
+        curH = s[30];
+        curL = s[31];
+        s[30] = Th;
+        s[31] = Tl;
+        // t=13: shift=41(B), PI=46
+        Th = rotlBH(curH, curL, 41);
+        Tl = rotlBL(curH, curL, 41);
+        curH = s[46];
+        curL = s[47];
+        s[46] = Th;
+        s[47] = Tl;
+        // t=14: shift=56(B), PI=38
+        Th = rotlBH(curH, curL, 56);
+        Tl = rotlBL(curH, curL, 56);
+        curH = s[38];
+        curL = s[39];
+        s[38] = Th;
+        s[39] = Tl;
+        // t=15: shift=8(S), PI=26
+        Th = rotlSH(curH, curL, 8);
+        Tl = rotlSL(curH, curL, 8);
+        curH = s[26];
+        curL = s[27];
+        s[26] = Th;
+        s[27] = Tl;
+        // t=16: shift=25(S), PI=24
+        Th = rotlSH(curH, curL, 25);
+        Tl = rotlSL(curH, curL, 25);
+        curH = s[24];
+        curL = s[25];
+        s[24] = Th;
+        s[25] = Tl;
+        // t=17: shift=43(B), PI=4
+        Th = rotlBH(curH, curL, 43);
+        Tl = rotlBL(curH, curL, 43);
+        curH = s[4];
+        curL = s[5];
+        s[4] = Th;
+        s[5] = Tl;
+        // t=18: shift=62(B), PI=40
+        Th = rotlBH(curH, curL, 62);
+        Tl = rotlBL(curH, curL, 62);
+        curH = s[40];
+        curL = s[41];
+        s[40] = Th;
+        s[41] = Tl;
+        // t=19: shift=18(S), PI=28
+        Th = rotlSH(curH, curL, 18);
+        Tl = rotlSL(curH, curL, 18);
+        curH = s[28];
+        curL = s[29];
+        s[28] = Th;
+        s[29] = Tl;
+        // t=20: shift=39(B), PI=44
+        Th = rotlBH(curH, curL, 39);
+        Tl = rotlBL(curH, curL, 39);
+        curH = s[44];
+        curL = s[45];
+        s[44] = Th;
+        s[45] = Tl;
+        // t=21: shift=61(B), PI=18
+        Th = rotlBH(curH, curL, 61);
+        Tl = rotlBL(curH, curL, 61);
+        curH = s[18];
+        curL = s[19];
+        s[18] = Th;
+        s[19] = Tl;
+        // t=22: shift=20(S), PI=12
+        Th = rotlSH(curH, curL, 20);
+        Tl = rotlSL(curH, curL, 20);
+        curH = s[12];
+        curL = s[13];
+        s[12] = Th;
+        s[13] = Tl;
+        // t=23: shift=44(B), PI=2
+        Th = rotlBH(curH, curL, 44);
+        Tl = rotlBL(curH, curL, 44);
+        s[2] = Th;
+        s[3] = Tl;
+        // Chi (χ)
+        for (let y = 0; y < 50; y += 10) {
+            B[0] = s[y];
+            B[1] = s[y + 1];
+            B[2] = s[y + 2];
+            B[3] = s[y + 3];
+            B[4] = s[y + 4];
+            B[5] = s[y + 5];
+            B[6] = s[y + 6];
+            B[7] = s[y + 7];
+            B[8] = s[y + 8];
+            B[9] = s[y + 9];
+            s[y + 0] ^= ~B[2] & B[4];
+            s[y + 1] ^= ~B[3] & B[5];
+            s[y + 2] ^= ~B[4] & B[6];
+            s[y + 3] ^= ~B[5] & B[7];
+            s[y + 4] ^= ~B[6] & B[8];
+            s[y + 5] ^= ~B[7] & B[9];
+            s[y + 6] ^= ~B[8] & B[0];
+            s[y + 7] ^= ~B[9] & B[1];
+            s[y + 8] ^= ~B[0] & B[2];
+            s[y + 9] ^= ~B[1] & B[3];
+        }
+        // Iota (ι)
+        s[0] ^= SHA3_IOTA_H[round];
+        s[1] ^= SHA3_IOTA_L[round];
+    }
+}
+/** Keccak sponge function. */
+class Keccak {
+    // NOTE: we accept arguments in bytes instead of bits here.
+    constructor(blockLen, suffix, outputLen, enableXOF = false, rounds = 24) {
+        Object.defineProperty(this, "state", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "pos", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "posOut", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "finished", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        Object.defineProperty(this, "state32", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "destroyed", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        Object.defineProperty(this, "_B", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: new Uint32Array(10)
+        });
+        Object.defineProperty(this, "blockLen", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "suffix", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "outputLen", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "enableXOF", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: false
+        });
+        Object.defineProperty(this, "rounds", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this.blockLen = blockLen;
+        this.suffix = suffix;
+        this.outputLen = outputLen;
+        this.enableXOF = enableXOF;
+        this.rounds = rounds;
+        // Can be passed from user as dkLen
+        anumber(outputLen, "outputLen");
+        // 1600 = 5x5 matrix of 64bit.  1600 bits === 200 bytes
+        // 0 < blockLen < 200
+        if (!(0 < blockLen && blockLen < 200)) {
+            throw new Error("only keccak-f1600 function is supported");
+        }
+        this.state = new Uint8Array(200);
+        this.state32 = u32(this.state);
+    }
+    clone() {
+        return this._cloneInto();
+    }
+    /** Resets instance to initial (empty) state for reuse. */
+    reset() {
+        this.state.fill(0);
+        this.pos = 0;
+        this.posOut = 0;
+        this.finished = false;
+        this.destroyed = false;
+    }
+    keccak() {
+        swap32IfBE(this.state32);
+        keccakP(this.state32, this.rounds, this._B);
+        swap32IfBE(this.state32);
+        this.posOut = 0;
+        this.pos = 0;
+    }
+    update(data) {
+        aexists(this);
+        abytes(data);
+        return this.updateUnsafe(data);
+    }
+    /** Like update(), but skips validation. Caller must ensure valid state and input. */
+    updateUnsafe(data) {
+        const { blockLen, state } = this;
+        const len = data.length;
+        for (let pos = 0; pos < len;) {
+            const take = Math.min(blockLen - this.pos, len - pos);
+            for (let i = 0; i < take; i++)
+                state[this.pos++] ^= data[pos++];
+            if (this.pos === blockLen)
+                this.keccak();
+        }
+        return this;
+    }
+    finish() {
+        if (this.finished)
+            return;
+        this.finished = true;
+        const { state, suffix, pos, blockLen } = this;
+        // Do the padding
+        state[pos] ^= suffix;
+        if ((suffix & 0x80) !== 0 && pos === blockLen - 1)
+            this.keccak();
+        state[blockLen - 1] ^= 0x80;
+        this.keccak();
+    }
+    writeInto(out) {
+        aexists(this, false);
+        abytes(out);
+        return this.writeIntoUnsafe(out);
+    }
+    /** Like writeInto(), but skips validation. Caller must ensure valid state and output. */
+    writeIntoUnsafe(out) {
+        this.finish();
+        const bufferOut = this.state;
+        const { blockLen } = this;
+        for (let pos = 0, len = out.length; pos < len;) {
+            if (this.posOut >= blockLen)
+                this.keccak();
+            const take = Math.min(blockLen - this.posOut, len - pos);
+            out.set(bufferOut.subarray(this.posOut, this.posOut + take), pos);
+            this.posOut += take;
+            pos += take;
+        }
+        return out;
+    }
+    xofInto(out) {
+        // Sha3/Keccak usage with XOF is probably mistake, only SHAKE instances can do XOF
+        if (!this.enableXOF) {
+            throw new Error("XOF is not possible for this instance");
+        }
+        return this.writeInto(out);
+    }
+    xof(bytes) {
+        anumber(bytes);
+        return this.xofInto(new Uint8Array(bytes));
+    }
+    digestInto(out) {
+        aoutput(out, this);
+        if (this.finished)
+            throw new Error("digest() was already called");
+        this.writeInto(out);
+        this.destroy();
+        return out;
+    }
+    digest() {
+        return this.digestInto(new Uint8Array(this.outputLen));
+    }
+    destroy() {
+        this.destroyed = true;
+        clean(this.state);
+    }
+    _cloneInto(to) {
+        const { blockLen, suffix, outputLen, rounds, enableXOF } = this;
+        to ||= new Keccak(blockLen, suffix, outputLen, enableXOF, rounds);
+        to.state32.set(this.state32);
+        to.pos = this.pos;
+        to.posOut = this.posOut;
+        to.finished = this.finished;
+        to.rounds = rounds;
+        // Suffix can change in cSHAKE
+        to.suffix = suffix;
+        to.outputLen = outputLen;
+        to.enableXOF = enableXOF;
+        to.destroyed = this.destroyed;
+        return to;
+    }
+}
+const genKeccak = (suffix, blockLen, outputLen, info = {}) => createHasher(() => new Keccak(blockLen, suffix, outputLen), info);
+// /** SHA3-224 hash function. */
+// export const sha3_224: CHash = /* @__PURE__ */ genKeccak(
+//   0x06,
+//   144,
+//   28,
+//   /* @__PURE__ */ oidNist(0x07),
+// );
+/** SHA3-256 hash function. Different from keccak-256. */
+const sha3_256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x06, 136, 32, 
+/* @__PURE__ */ oidNist(0x08))));
+/** SHA3-384 hash function. */
+const sha3_384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x06, 104, 48, 
+/* @__PURE__ */ oidNist(0x09))));
+/** SHA3-512 hash function. */
+const sha3_512 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x06, 72, 64, 
+/* @__PURE__ */ oidNist(0x0a))));
+/** keccak-224 hash function. */
+const keccak_224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x01, 144, 28)));
+/** keccak-256 hash function. Different from SHA3-256. */
+const keccak_256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x01, 136, 32)));
+/** keccak-384 hash function. */
+const keccak_384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x01, 104, 48)));
+/** keccak-512 hash function. */
+const keccak_512 = /* @__PURE__ */ (/* unused pure expression or super */ null && (genKeccak(0x01, 72, 64)));
+const genShake = (suffix, blockLen, outputLen, info = {}) => createHasher((opts = {}) => new Keccak(blockLen, suffix, opts.dkLen === undefined ? outputLen : opts.dkLen, true), info);
+/** SHAKE128 XOF with 128-bit security. */
+const shake128 = 
+/* @__PURE__ */
+(/* unused pure expression or super */ null && (genShake(0x1f, 168, 16, /* @__PURE__ */ oidNist(0x0b))));
+/** SHAKE256 XOF with 256-bit security. */
+const shake256 = 
+/* @__PURE__ */
+(/* unused pure expression or super */ null && (genShake(0x1f, 136, 32, /* @__PURE__ */ oidNist(0x0c))));
+// /** SHAKE128 XOF with 256-bit output (NIST version). */
+// export const shake128_32: CHashXOF<Keccak, ShakeOpts> =
+//   /* @__PURE__ */
+//   genShake(0x1f, 168, 32, /* @__PURE__ */ oidNist(0x0b));
+// /** SHAKE256 XOF with 512-bit output (NIST version). */
+// export const shake256_64: CHashXOF<Keccak, ShakeOpts> =
+//   /* @__PURE__ */
+//   genShake(0x1f, 136, 64, /* @__PURE__ */ oidNist(0x0c));
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/curve/modular.js
+/**
+ * This file is based on noble-curves (https://github.com/paulmillr/noble-curves).
+ *
+ * noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-curves/blob/b9d49d2b41d550571a0c5be443ecb62109fa3373/src/abstract/modular.ts
+ */
+/**
+ * Utils for modular division and fields.
+ * Field over 11 is a finite (Galois) field is integer number operations `mod 11`.
+ * There is no division: it is replaced by modular multiplicative inverse.
+ * @module
+ */
+/*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+
+// Numbers aren't used in x25519 / x448 builds
+// Calculates a modulo b
+function modular_mod(a, b) {
+    const result = a % b;
+    return result >= N_0 ? result : b + result;
+}
+/** Does `x^(2^power)` mod p. `pow2(30, 4)` == `30^(2^4)` */
+function pow2(x, power, modulo) {
+    let res = x;
+    while (power-- > N_0) {
+        res *= res;
+        res %= modulo;
+    }
+    return res;
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/src/curve/montgomery.js
+/**
+ * This file is based on noble-curves (https://github.com/paulmillr/noble-curves).
+ *
+ * noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com)
+ *
+ * The original file is located at:
+ * https://github.com/paulmillr/noble-curves/blob/b9d49d2b41d550571a0c5be443ecb62109fa3373/src/abstract/montgomery.ts
+ */
+/**
+ * Montgomery curve methods. It's not really whole montgomery curve,
+ * just bunch of very specific methods for X25519 / X448 from
+ * [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748)
+ * @module
+ */
+/*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) */
+
+
+
+
+function validateOpts(curve) {
+    validateObject(curve, {
+        adjustScalarBytes: "function",
+        powPminus2: "function",
+    });
+    return Object.freeze({ ...curve });
+}
+function montgomery(curveDef) {
+    const CURVE = validateOpts(curveDef);
+    const { P, type, adjustScalarBytes, powPminus2, randomBytes: rand } = CURVE;
+    const is25519 = type === "x25519";
+    if (!is25519 && type !== "x448")
+        throw new Error("invalid type");
+    const randomBytes_ = rand || randomBytesAsync;
+    const montgomeryBits = is25519 ? 255n : 448n;
+    const fieldLen = is25519 ? 32 : 56;
+    const Gu = is25519 ? 9n : 5n;
+    // RFC 7748 #5:
+    // The constant a24 is (486662 - 2) / 4 = 121665 for curve25519/X25519 and
+    // (156326 - 2) / 4 = 39081 for curve448/X448
+    // const a = is25519 ? 156326n : 486662n;
+    const a24 = is25519 ? 121665n : 39081n;
+    // RFC: x25519 "the resulting integer is of the form 2^254 plus
+    // eight times a value between 0 and 2^251 - 1 (inclusive)"
+    // x448: "2^447 plus four times a value between 0 and 2^445 - 1 (inclusive)"
+    const minScalar = is25519 ? N_2 ** 254n : N_2 ** 447n;
+    const maxAdded = is25519 ? 8n * N_2 ** 251n - N_1 : 4n * N_2 ** 445n - N_1;
+    const maxScalar = minScalar + maxAdded + N_1; // (inclusive)
+    const modP = (n) => mod(n, P);
+    const GuBytes = encodeU(Gu);
+    function encodeU(u) {
+        return numberToBytesLE(modP(u), fieldLen);
+    }
+    function decodeU(u) {
+        const _u = copyBytes(abytes(u, fieldLen, "uCoordinate"));
+        // RFC: When receiving such an array, implementations of X25519
+        // (but not X448) MUST mask the most significant bit in the final byte.
+        if (is25519)
+            _u[31] &= 127; // 0b0111_1111
+        // RFC: Implementations MUST accept non-canonical values and process them as
+        // if they had been reduced modulo the field prime.  The non-canonical
+        // values are 2^255 - 19 through 2^255 - 1 for X25519 and 2^448 - 2^224
+        // - 1 through 2^448 - 1 for X448.
+        return modP(bytesToNumberLE(_u));
+    }
+    function decodeScalar(scalar) {
+        return bytesToNumberLE(adjustScalarBytes(copyBytes(abytes(scalar, fieldLen, "scalar"))));
+    }
+    function scalarMult(scalar, u) {
+        const pu = montgomeryLadder(decodeU(u), decodeScalar(scalar));
+        // Some public keys are useless, of low-order. Curve author doesn't think
+        // it needs to be validated, but we do it nonetheless.
+        // https://cr.yp.to/ecdh.html#validate
+        if (pu === N_0)
+            throw new Error("invalid private or public key received");
+        return encodeU(pu);
+    }
+    // Computes public key from private. By doing scalar multiplication of base point.
+    function scalarMultBase(scalar) {
+        return scalarMult(scalar, GuBytes);
+    }
+    const getPublicKey = scalarMultBase;
+    const getSharedSecret = scalarMult;
+    // cswap from RFC7748 "example code"
+    function cswap(swap, x_2, x_3) {
+        // dummy = mask(swap) AND (x_2 XOR x_3)
+        // Where mask(swap) is the all-1 or all-0 word of the same length as x_2
+        // and x_3, computed, e.g., as mask(swap) = 0 - swap.
+        const dummy = modP(swap * (x_2 - x_3));
+        x_2 = modP(x_2 - dummy); // x_2 = x_2 XOR dummy
+        x_3 = modP(x_3 + dummy); // x_3 = x_3 XOR dummy
+        return { x_2, x_3 };
+    }
+    /**
+     * Montgomery x-only multiplication ladder.
+     * @param pointU u coordinate (x) on Montgomery Curve 25519
+     * @param scalar by which the point would be multiplied
+     * @returns new Point on Montgomery curve
+     */
+    function montgomeryLadder(u, scalar) {
+        aInRange("u", u, N_0, P);
+        aInRange("scalar", scalar, minScalar, maxScalar);
+        const k = scalar;
+        const x_1 = u;
+        let x_2 = N_1;
+        let z_2 = N_0;
+        let x_3 = u;
+        let z_3 = N_1;
+        let swap = N_0;
+        for (let t = montgomeryBits - 1n; t >= N_0; t--) {
+            const k_t = (k >> t) & N_1;
+            swap ^= k_t;
+            ({ x_2, x_3 } = cswap(swap, x_2, x_3));
+            ({ x_2: z_2, x_3: z_3 } = cswap(swap, z_2, z_3));
+            swap = k_t;
+            const A = x_2 + z_2;
+            const AA = modP(A * A);
+            const B = x_2 - z_2;
+            const BB = modP(B * B);
+            const E = AA - BB;
+            const C = x_3 + z_3;
+            const D = x_3 - z_3;
+            const DA = modP(D * A);
+            const CB = modP(C * B);
+            const dacb = DA + CB;
+            const da_cb = DA - CB;
+            x_3 = modP(dacb * dacb);
+            z_3 = modP(x_1 * modP(da_cb * da_cb));
+            x_2 = modP(AA * BB);
+            z_2 = modP(E * (AA + modP(a24 * E)));
+        }
+        ({ x_2, x_3 } = cswap(swap, x_2, x_3));
+        ({ x_2: z_2, x_3: z_3 } = cswap(swap, z_2, z_3));
+        const z2 = powPminus2(z_2); // `Fp.pow(x, P - N_2)` is much slower equivalent
+        return modP(x_2 * z2); // Return x_2 * (z_2^(p - 2))
+    }
+    const lengths = {
+        secretKey: fieldLen,
+        publicKey: fieldLen,
+        seed: fieldLen,
+    };
+    const randomSecretKey = async (seed) => {
+        if (seed === undefined) {
+            seed = await randomBytes_(fieldLen);
+        }
+        abytes(seed, lengths.seed, "seed");
+        return seed;
+    };
+    const utils = { randomSecretKey };
+    return Object.freeze({
+        keygen: createKeygen(randomSecretKey, getPublicKey),
+        getSharedSecret,
+        getPublicKey,
+        scalarMult,
+        scalarMultBase,
+        utils,
+        GuBytes: GuBytes.slice(),
+        lengths,
+    });
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/common/esm/mod.js
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/aeads/aesGcm.js
+
+class AesGcmContext extends NativeAlgorithm {
+    constructor(key) {
+        super();
+        Object.defineProperty(this, "_rawKey", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_key", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: undefined
+        });
+        this._rawKey = hkdf_toArrayBuffer(key);
+    }
+    async seal(iv, data, aad) {
+        await this._setupKey();
+        const alg = {
+            name: "AES-GCM",
+            iv: hkdf_toArrayBuffer(iv),
+            additionalData: hkdf_toArrayBuffer(aad),
+        };
+        const ct = await this._api.encrypt(alg, this._key, hkdf_toArrayBuffer(data));
+        return ct;
+    }
+    async open(iv, data, aad) {
+        await this._setupKey();
+        const alg = {
+            name: "AES-GCM",
+            iv: hkdf_toArrayBuffer(iv),
+            additionalData: hkdf_toArrayBuffer(aad),
+        };
+        const pt = await this._api.decrypt(alg, this._key, hkdf_toArrayBuffer(data));
+        return pt;
+    }
+    async _setupKey() {
+        if (this._key !== undefined) {
+            return;
+        }
+        await this._setup();
+        const key = await this._importKey(this._rawKey);
+        (new Uint8Array(this._rawKey)).fill(0);
+        this._key = key;
+        return;
+    }
+    async _importKey(key) {
+        return await this._api.importKey("raw", key, { name: "AES-GCM" }, true, AEAD_USAGES);
+    }
+}
+/**
+ * The AES-128-GCM for HPKE AEAD implementing {@link AeadInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `aead` parameter of {@link CipherSuiteParams} instead of `AeadId.Aes128Gcm`.
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   DhkemP256HkdfSha256,
+ *   HkdfSha256,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class Aes128Gcm {
+    constructor() {
+        /** AeadId.Aes128Gcm (0x0001) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_AeadId.Aes128Gcm
+        });
+        /** 16 */
+        Object.defineProperty(this, "keySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 16
+        });
+        /** 12 */
+        Object.defineProperty(this, "nonceSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 12
+        });
+        /** 16 */
+        Object.defineProperty(this, "tagSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 16
+        });
+    }
+    createEncryptionContext(key) {
+        return new AesGcmContext(key);
+    }
+}
+/**
+ * The AES-256-GCM for HPKE AEAD implementing {@link AeadInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `aead` parameter of {@link CipherSuiteParams} instead of `AeadId.Aes256Gcm`
+ * as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes256Gcm,
+ *   CipherSuite,
+ *   DhkemP256HkdfSha256,
+ *   HkdfSha256,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes256Gcm(),
+ * });
+ * ```
+ */
+class Aes256Gcm extends Aes128Gcm {
+    constructor() {
+        super(...arguments);
+        /** AeadId.Aes256Gcm (0x0002) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_AeadId.Aes256Gcm
+        });
+        /** 32 */
+        Object.defineProperty(this, "keySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+        /** 12 */
+        Object.defineProperty(this, "nonceSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 12
+        });
+        /** 16 */
+        Object.defineProperty(this, "tagSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 16
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/aeads/exportOnly.js
+
+/**
+ * The ExportOnly mode for HPKE AEAD implementing {@link AeadInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `aead` parameter of {@link CipherSuiteParams} instead of `AeadId.ExportOnly`
+ * as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   CipherSuite,
+ *   DhkemP256HkdfSha256,
+ *   ExportOnly,
+ *   HkdfSha256,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new ExportOnly(),
+ * });
+ * ```
+ */
+class ExportOnly {
+    constructor() {
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: AeadId.ExportOnly
+        });
+        Object.defineProperty(this, "keySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "nonceSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+        Object.defineProperty(this, "tagSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 0
+        });
+    }
+    createEncryptionContext(_key) {
+        throw new NotSupportedError("Export only");
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/utils/emitNotSupported.js
+
+function emitNotSupported() {
+    return new Promise((_resolve, reject) => {
+        reject(new errors_NotSupportedError("Not supported"));
+    });
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/exporterContext.js
+
+
+// b"sec"
+const LABEL_SEC = new Uint8Array([115, 101, 99]);
+class ExporterContextImpl {
+    constructor(api, kdf, exporterSecret) {
+        Object.defineProperty(this, "_api", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "exporterSecret", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_kdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this._api = api;
+        this._kdf = kdf;
+        this.exporterSecret = exporterSecret;
+    }
+    async seal(_data, _aad) {
+        return await emitNotSupported();
+    }
+    async open(_data, _aad) {
+        return await emitNotSupported();
+    }
+    async export(exporterContext, len) {
+        const rawExporterContext = hkdf_toArrayBuffer(exporterContext);
+        if (rawExporterContext.byteLength > INPUT_LENGTH_LIMIT) {
+            throw new errors_InvalidParamError("Too long exporter context");
+        }
+        try {
+            return await this._kdf.labeledExpand(this.exporterSecret, LABEL_SEC, new Uint8Array(rawExporterContext), len);
+        }
+        catch (e) {
+            throw new ExportError(e);
+        }
+    }
+}
+class RecipientExporterContextImpl extends ExporterContextImpl {
+}
+class SenderExporterContextImpl extends ExporterContextImpl {
+    constructor(api, kdf, exporterSecret, enc) {
+        super(api, kdf, exporterSecret);
+        Object.defineProperty(this, "enc", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this.enc = enc;
+        return;
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/encryptionContext.js
+
+
+class EncryptionContextImpl extends ExporterContextImpl {
+    constructor(api, kdf, params) {
+        super(api, kdf, params.exporterSecret);
+        // AEAD id.
+        Object.defineProperty(this, "_aead", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // The length in bytes of a key for the algorithm.
+        Object.defineProperty(this, "_nK", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // The length in bytes of a nonce for the algorithm.
+        Object.defineProperty(this, "_nN", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // The length in bytes of an authentication tag for the algorithm.
+        Object.defineProperty(this, "_nT", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // The end-to-end encryption key information.
+        Object.defineProperty(this, "_ctx", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        if (params.key === undefined || params.baseNonce === undefined ||
+            params.seq === undefined) {
+            throw new Error("Required parameters are missing");
+        }
+        this._aead = params.aead;
+        this._nK = this._aead.keySize;
+        this._nN = this._aead.nonceSize;
+        this._nT = this._aead.tagSize;
+        const key = this._aead.createEncryptionContext(params.key);
+        this._ctx = {
+            key: key,
+            baseNonce: params.baseNonce,
+            seq: params.seq,
+        };
+    }
+    computeNonce(k) {
+        const seqBytes = misc_i2Osp(k.seq, k.baseNonce.byteLength);
+        return xor(k.baseNonce, seqBytes).buffer;
+    }
+    incrementSeq(k) {
+        // if (this.seq >= (1 << (8 * this.baseNonce.byteLength)) - 1) {
+        if (k.seq > Number.MAX_SAFE_INTEGER) {
+            throw new MessageLimitReachedError("Message limit reached");
+        }
+        k.seq += 1;
+        return;
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/mutex.js
+var __classPrivateFieldGet = (undefined && undefined.__classPrivateFieldGet) || function (receiver, state, kind, f) {
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a getter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
+    return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+};
+var __classPrivateFieldSet = (undefined && undefined.__classPrivateFieldSet) || function (receiver, state, value, kind, f) {
+    if (kind === "m") throw new TypeError("Private method is not writable");
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a setter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot write private member to an object whose class did not declare it");
+    return (kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value)), value;
+};
+var _Mutex_locked;
+class Mutex {
+    constructor() {
+        _Mutex_locked.set(this, Promise.resolve());
+    }
+    async lock() {
+        let releaseLock;
+        const nextLock = new Promise((resolve) => {
+            releaseLock = resolve;
+        });
+        const previousLock = __classPrivateFieldGet(this, _Mutex_locked, "f");
+        __classPrivateFieldSet(this, _Mutex_locked, nextLock, "f");
+        await previousLock;
+        return releaseLock;
+    }
+}
+_Mutex_locked = new WeakMap();
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/recipientContext.js
+var recipientContext_classPrivateFieldGet = (undefined && undefined.__classPrivateFieldGet) || function (receiver, state, kind, f) {
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a getter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
+    return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+};
+var recipientContext_classPrivateFieldSet = (undefined && undefined.__classPrivateFieldSet) || function (receiver, state, value, kind, f) {
+    if (kind === "m") throw new TypeError("Private method is not writable");
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a setter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot write private member to an object whose class did not declare it");
+    return (kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value)), value;
+};
+var _RecipientContextImpl_mutex;
+
+
+
+class RecipientContextImpl extends EncryptionContextImpl {
+    constructor() {
+        super(...arguments);
+        _RecipientContextImpl_mutex.set(this, void 0);
+    }
+    async open(data, aad = consts_EMPTY.buffer) {
+        recipientContext_classPrivateFieldSet(this, _RecipientContextImpl_mutex, recipientContext_classPrivateFieldGet(this, _RecipientContextImpl_mutex, "f") ?? new Mutex(), "f");
+        const release = await recipientContext_classPrivateFieldGet(this, _RecipientContextImpl_mutex, "f").lock();
+        let pt;
+        try {
+            pt = await this._ctx.key.open(this.computeNonce(this._ctx), hkdf_toArrayBuffer(data), hkdf_toArrayBuffer(aad));
+        }
+        catch (e) {
+            throw new OpenError(e);
+        }
+        finally {
+            release();
+        }
+        this.incrementSeq(this._ctx);
+        return pt;
+    }
+}
+_RecipientContextImpl_mutex = new WeakMap();
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/senderContext.js
+var senderContext_classPrivateFieldGet = (undefined && undefined.__classPrivateFieldGet) || function (receiver, state, kind, f) {
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a getter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot read private member from an object whose class did not declare it");
+    return kind === "m" ? f : kind === "a" ? f.call(receiver) : f ? f.value : state.get(receiver);
+};
+var senderContext_classPrivateFieldSet = (undefined && undefined.__classPrivateFieldSet) || function (receiver, state, value, kind, f) {
+    if (kind === "m") throw new TypeError("Private method is not writable");
+    if (kind === "a" && !f) throw new TypeError("Private accessor was defined without a setter");
+    if (typeof state === "function" ? receiver !== state || !f : !state.has(receiver)) throw new TypeError("Cannot write private member to an object whose class did not declare it");
+    return (kind === "a" ? f.call(receiver, value) : f ? f.value = value : state.set(receiver, value)), value;
+};
+var _SenderContextImpl_mutex;
+
+
+
+class SenderContextImpl extends EncryptionContextImpl {
+    constructor(api, kdf, params, enc) {
+        super(api, kdf, params);
+        Object.defineProperty(this, "enc", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        _SenderContextImpl_mutex.set(this, void 0);
+        this.enc = enc;
+    }
+    async seal(data, aad = consts_EMPTY.buffer) {
+        senderContext_classPrivateFieldSet(this, _SenderContextImpl_mutex, senderContext_classPrivateFieldGet(this, _SenderContextImpl_mutex, "f") ?? new Mutex(), "f");
+        const release = await senderContext_classPrivateFieldGet(this, _SenderContextImpl_mutex, "f").lock();
+        let ct;
+        try {
+            ct = await this._ctx.key.seal(this.computeNonce(this._ctx), hkdf_toArrayBuffer(data), hkdf_toArrayBuffer(aad));
+        }
+        catch (e) {
+            throw new SealError(e);
+        }
+        finally {
+            release();
+        }
+        this.incrementSeq(this._ctx);
+        return ct;
+    }
+}
+_SenderContextImpl_mutex = new WeakMap();
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/cipherSuiteNative.js
+
+
+
+
+// b"base_nonce"
+// deno-fmt-ignore
+const LABEL_BASE_NONCE = new Uint8Array([
+    98, 97, 115, 101, 95, 110, 111, 110, 99, 101,
+]);
+// b"exp"
+const LABEL_EXP = new Uint8Array([101, 120, 112]);
+// b"info_hash"
+// deno-fmt-ignore
+const LABEL_INFO_HASH = new Uint8Array([
+    105, 110, 102, 111, 95, 104, 97, 115, 104,
+]);
+// b"key"
+const LABEL_KEY = new Uint8Array([107, 101, 121]);
+// b"psk_id_hash"
+// deno-fmt-ignore
+const LABEL_PSK_ID_HASH = new Uint8Array([
+    112, 115, 107, 95, 105, 100, 95, 104, 97, 115, 104,
+]);
+// b"secret"
+const LABEL_SECRET = new Uint8Array([115, 101, 99, 114, 101, 116]);
+// b"HPKE"
+// deno-fmt-ignore
+const SUITE_ID_HEADER_HPKE = new Uint8Array([
+    72, 80, 75, 69, 0, 0, 0, 0, 0, 0,
+]);
+/**
+ * The Hybrid Public Key Encryption (HPKE) ciphersuite,
+ * which is implemented using only
+ * {@link https://www.w3.org/TR/WebCryptoAPI/ | Web Cryptography API}.
+ *
+ * This is the super class of {@link CipherSuite} and the same as
+ * {@link https://jsr.io/@hpke/core/doc/~/CipherSuite | @hpke/core#CipherSuite} as follows:
+ * which supports only the ciphersuites that can be implemented on the native
+ * {@link https://www.w3.org/TR/WebCryptoAPI/ | Web Cryptography API}.
+ * Therefore, the following cryptographic algorithms are not supported for now:
+ *   - DHKEM(X25519, HKDF-SHA256)
+ *   - DHKEM(X448, HKDF-SHA512)
+ *   - ChaCha20Poly1305
+ *
+ * In addtion, the HKDF functions contained in this class can only derive
+ * keys of the same length as the `hashSize`.
+ *
+ * If you want to use the unsupported cryptographic algorithms
+ * above or derive keys longer than the `hashSize`,
+ * please use {@link CipherSuite}.
+ *
+ * This class provides following functions:
+ *
+ * - Creates encryption contexts both for senders and recipients.
+ *   - {@link createSenderContext}
+ *   - {@link createRecipientContext}
+ * - Provides single-shot encryption API.
+ *   - {@link seal}
+ *   - {@link open}
+ *
+ * The calling of the constructor of this class is the starting
+ * point for HPKE operations for both senders and recipients.
+ *
+ * @example Use only ciphersuites supported by Web Cryptography API.
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   DhkemP256HkdfSha256,
+ *   HkdfSha256,
+ *   CipherSuite,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ *
+ * @example Use a ciphersuite which is currently not supported by Web Cryptography API.
+ *
+ * ```ts
+ * import { Aes128Gcm, HkdfSha256, CipherSuite } from "@hpke/core";
+ * // Use an extension module.
+ * import { DhkemX25519HkdfSha256 } from "@hpke/dhkem-x25519";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemX25519HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class CipherSuiteNative extends NativeAlgorithm {
+    /**
+     * @param params A set of parameters for building a cipher suite.
+     *
+     * If the error occurred, throws {@link InvalidParamError}.
+     *
+     * @throws {@link InvalidParamError}
+     */
+    constructor(params) {
+        super();
+        Object.defineProperty(this, "_kem", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_kdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_aead", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_suiteId", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        // KEM
+        if (typeof params.kem === "number") {
+            throw new errors_InvalidParamError("KemId cannot be used");
+        }
+        this._kem = params.kem;
+        // KDF
+        if (typeof params.kdf === "number") {
+            throw new errors_InvalidParamError("KdfId cannot be used");
+        }
+        this._kdf = params.kdf;
+        // AEAD
+        if (typeof params.aead === "number") {
+            throw new errors_InvalidParamError("AeadId cannot be used");
+        }
+        this._aead = params.aead;
+        this._suiteId = new Uint8Array(SUITE_ID_HEADER_HPKE);
+        this._suiteId.set(misc_i2Osp(this._kem.id, 2), 4);
+        this._suiteId.set(misc_i2Osp(this._kdf.id, 2), 6);
+        this._suiteId.set(misc_i2Osp(this._aead.id, 2), 8);
+        this._kdf.init(this._suiteId);
+    }
+    /**
+     * Gets the KEM context of the ciphersuite.
+     */
+    get kem() {
+        return this._kem;
+    }
+    /**
+     * Gets the KDF context of the ciphersuite.
+     */
+    get kdf() {
+        return this._kdf;
+    }
+    /**
+     * Gets the AEAD context of the ciphersuite.
+     */
+    get aead() {
+        return this._aead;
+    }
+    /**
+     * Creates an encryption context for a sender.
+     *
+     * If the error occurred, throws {@link DecapError} | {@link ValidationError}.
+     *
+     * @param params A set of parameters for the sender encryption context.
+     * @returns A sender encryption context.
+     * @throws {@link EncapError}, {@link ValidationError}
+     */
+    async createSenderContext(params) {
+        this._validateInputLength(params);
+        await this._setup();
+        const dh = await this._kem.encap(params);
+        let mode;
+        if (params.psk !== undefined) {
+            mode = params.senderKey !== undefined ? Mode.AuthPsk : Mode.Psk;
+        }
+        else {
+            mode = params.senderKey !== undefined ? Mode.Auth : Mode.Base;
+        }
+        return await this._keyScheduleS(mode, dh.sharedSecret, dh.enc, params);
+    }
+    /**
+     * Creates an encryption context for a recipient.
+     *
+     * If the error occurred, throws {@link DecapError}
+     * | {@link DeserializeError} | {@link ValidationError}.
+     *
+     * @param params A set of parameters for the recipient encryption context.
+     * @returns A recipient encryption context.
+     * @throws {@link DecapError}, {@link DeserializeError}, {@link ValidationError}
+     */
+    async createRecipientContext(params) {
+        this._validateInputLength(params);
+        await this._setup();
+        const sharedSecret = await this._kem.decap(params);
+        let mode;
+        if (params.psk !== undefined) {
+            mode = params.senderPublicKey !== undefined ? Mode.AuthPsk : Mode.Psk;
+        }
+        else {
+            mode = params.senderPublicKey !== undefined ? Mode.Auth : Mode.Base;
+        }
+        return await this._keyScheduleR(mode, sharedSecret, params);
+    }
+    /**
+     * Encrypts a message to a recipient.
+     *
+     * If the error occurred, throws `EncapError` | `MessageLimitReachedError` | `SealError` | `ValidationError`.
+     *
+     * @param params A set of parameters for building a sender encryption context.
+     * @param pt A plain text as bytes to be encrypted.
+     * @param aad Additional authenticated data as bytes fed by an application.
+     * @returns A cipher text and an encapsulated key as bytes.
+     * @throws {@link EncapError}, {@link MessageLimitReachedError}, {@link SealError}, {@link ValidationError}
+     */
+    async seal(params, pt, aad = consts_EMPTY.buffer) {
+        const ctx = await this.createSenderContext(params);
+        return {
+            ct: await ctx.seal(pt, aad),
+            enc: ctx.enc,
+        };
+    }
+    /**
+     * Decrypts a message from a sender.
+     *
+     * If the error occurred, throws `DecapError` | `DeserializeError` | `OpenError` | `ValidationError`.
+     *
+     * @param params A set of parameters for building a recipient encryption context.
+     * @param ct An encrypted text as bytes to be decrypted.
+     * @param aad Additional authenticated data as bytes fed by an application.
+     * @returns A decrypted plain text as bytes.
+     * @throws {@link DecapError}, {@link DeserializeError}, {@link OpenError}, {@link ValidationError}
+     */
+    async open(params, ct, aad = consts_EMPTY.buffer) {
+        const ctx = await this.createRecipientContext(params);
+        return await ctx.open(ct, aad);
+    }
+    // private verifyPskInputs(mode: Mode, params: KeyScheduleParams) {
+    //   const gotPsk = (params.psk !== undefined);
+    //   const gotPskId = (params.psk !== undefined && params.psk.id.byteLength > 0);
+    //   if (gotPsk !== gotPskId) {
+    //     throw new Error('Inconsistent PSK inputs');
+    //   }
+    //   if (gotPsk && (mode === Mode.Base || mode === Mode.Auth)) {
+    //     throw new Error('PSK input provided when not needed');
+    //   }
+    //   if (!gotPsk && (mode === Mode.Psk || mode === Mode.AuthPsk)) {
+    //     throw new Error('Missing required PSK input');
+    //   }
+    //   return;
+    // }
+    async _keySchedule(mode, sharedSecret, params) {
+        // Currently, there is no point in executing this function
+        // because this hpke library does not allow users to explicitly specify the mode.
+        //
+        // this.verifyPskInputs(mode, params);
+        const pskId = params.psk === undefined
+            ? consts_EMPTY
+            : toUint8Array(params.psk.id);
+        const pskIdHash = await this._kdf.labeledExtract(consts_EMPTY, LABEL_PSK_ID_HASH, pskId);
+        const info = params.info === undefined ? consts_EMPTY : toUint8Array(params.info);
+        const infoHash = await this._kdf.labeledExtract(consts_EMPTY, LABEL_INFO_HASH, info);
+        const keyScheduleContext = new Uint8Array(1 + pskIdHash.byteLength + infoHash.byteLength);
+        keyScheduleContext.set(new Uint8Array([mode]), 0);
+        keyScheduleContext.set(new Uint8Array(pskIdHash), 1);
+        keyScheduleContext.set(new Uint8Array(infoHash), 1 + pskIdHash.byteLength);
+        const psk = params.psk === undefined ? consts_EMPTY : toUint8Array(params.psk.key);
+        const ikm = this._kdf.buildLabeledIkm(LABEL_SECRET, psk);
+        const exporterSecretInfo = this._kdf.buildLabeledInfo(LABEL_EXP, keyScheduleContext, this._kdf.hashSize);
+        const exporterSecret = await this._kdf.extractAndExpand(sharedSecret, ikm, exporterSecretInfo, this._kdf.hashSize);
+        if (this._aead.id === identifiers_AeadId.ExportOnly) {
+            return { aead: this._aead, exporterSecret: exporterSecret };
+        }
+        const keyInfo = this._kdf.buildLabeledInfo(LABEL_KEY, keyScheduleContext, this._aead.keySize);
+        const key = await this._kdf.extractAndExpand(sharedSecret, ikm, keyInfo, this._aead.keySize);
+        const baseNonceInfo = this._kdf.buildLabeledInfo(LABEL_BASE_NONCE, keyScheduleContext, this._aead.nonceSize);
+        const baseNonce = await this._kdf.extractAndExpand(sharedSecret, ikm, baseNonceInfo, this._aead.nonceSize);
+        return {
+            aead: this._aead,
+            exporterSecret: exporterSecret,
+            key: key,
+            baseNonce: new Uint8Array(baseNonce),
+            seq: 0,
+        };
+    }
+    async _keyScheduleS(mode, sharedSecret, enc, params) {
+        const res = await this._keySchedule(mode, sharedSecret, params);
+        if (res.key === undefined) {
+            return new SenderExporterContextImpl(this._api, this._kdf, res.exporterSecret, enc);
+        }
+        return new SenderContextImpl(this._api, this._kdf, res, enc);
+    }
+    async _keyScheduleR(mode, sharedSecret, params) {
+        const res = await this._keySchedule(mode, sharedSecret, params);
+        if (res.key === undefined) {
+            return new RecipientExporterContextImpl(this._api, this._kdf, res.exporterSecret);
+        }
+        return new RecipientContextImpl(this._api, this._kdf, res);
+    }
+    _validateInputLength(params) {
+        if (params.info !== undefined &&
+            params.info.byteLength > INFO_LENGTH_LIMIT) {
+            throw new errors_InvalidParamError("Too long info");
+        }
+        if (params.psk !== undefined) {
+            if (params.psk.key.byteLength < MINIMUM_PSK_LENGTH) {
+                throw new errors_InvalidParamError(`PSK must have at least ${MINIMUM_PSK_LENGTH} bytes`);
+            }
+            if (params.psk.key.byteLength > INPUT_LENGTH_LIMIT) {
+                throw new errors_InvalidParamError("Too long psk.key");
+            }
+            if (params.psk.id.byteLength > INPUT_LENGTH_LIMIT) {
+                throw new errors_InvalidParamError("Too long psk.id");
+            }
+        }
+        return;
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/kems/dhkemNative.js
+
+class dhkemNative_DhkemP256HkdfSha256Native extends Dhkem {
+    constructor() {
+        const kdf = new HkdfSha256Native();
+        const prim = new Ec(identifiers_KemId.DhkemP256HkdfSha256, kdf);
+        super(identifiers_KemId.DhkemP256HkdfSha256, prim, kdf);
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_KemId.DhkemP256HkdfSha256
+        });
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 65
+        });
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 65
+        });
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+    }
+}
+class dhkemNative_DhkemP384HkdfSha384Native extends Dhkem {
+    constructor() {
+        const kdf = new hkdf_HkdfSha384Native();
+        const prim = new Ec(identifiers_KemId.DhkemP384HkdfSha384, kdf);
+        super(identifiers_KemId.DhkemP384HkdfSha384, prim, kdf);
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_KemId.DhkemP384HkdfSha384
+        });
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 48
+        });
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 97
+        });
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 97
+        });
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 48
+        });
+    }
+}
+class dhkemNative_DhkemP521HkdfSha512Native extends Dhkem {
+    constructor() {
+        const kdf = new hkdf_HkdfSha512Native();
+        const prim = new Ec(identifiers_KemId.DhkemP521HkdfSha512, kdf);
+        super(identifiers_KemId.DhkemP521HkdfSha512, prim, kdf);
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_KemId.DhkemP521HkdfSha512
+        });
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 64
+        });
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 133
+        });
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 133
+        });
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 64
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/native.js
+
+
+
+/**
+ * The Hybrid Public Key Encryption (HPKE) ciphersuite,
+ * which is implemented using only
+ * {@link https://www.w3.org/TR/WebCryptoAPI/ | Web Cryptography API}.
+ *
+ * This class is the same as
+ * {@link https://jsr.io/@hpke/core/doc/~/CipherSuiteNative | @hpke/core#CipherSuiteNative} as follows:
+ * which supports only the ciphersuites that can be implemented on the native
+ * {@link https://www.w3.org/TR/WebCryptoAPI/ | Web Cryptography API}.
+ * Therefore, the following cryptographic algorithms are not supported for now:
+ * - `DHKEM(X448, HKDF-SHA512)`
+ * - `ChaCha20Poly1305`
+ *
+ * In addtion, the HKDF functions contained in this `CipherSuiteNative`
+ * class can only derive keys of the same length as the `hashSize`.
+ *
+ * If you want to use the unsupported cryptographic algorithms
+ * above or derive keys longer than the `hashSize`,
+ * please use {@link https://jsr.io/@hpke/hpke-js/doc/~/CipherSuite | hpke-js#CipherSuite}.
+ *
+ * This class provides following functions:
+ *
+ * - Creates encryption contexts both for senders and recipients.
+ *     - {@link createSenderContext}
+ *     - {@link createRecipientContext}
+ * - Provides single-shot encryption API.
+ *     - {@link seal}
+ *     - {@link open}
+ *
+ * The calling of the constructor of this class is the starting
+ * point for HPKE operations for both senders and recipients.
+ *
+ * @example Use only ciphersuites supported by Web Cryptography API.
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   DhkemP256HkdfSha256,
+ *   HkdfSha256,
+ *   CipherSuite,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ *
+ * @example Use DHKEM(X25519, HKDF-SHA256).
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   DhkemX25519HkdfSha256,
+ *   HkdfSha256,
+ * } from "@hpke/core";
+ * const suite = new CipherSuite({
+ *   kem: new DhkemX25519HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class CipherSuite extends CipherSuiteNative {
+}
+/**
+ * The DHKEM(P-256, HKDF-SHA256) for HPKE KEM implementing {@link KemInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `kem` parameter of {@link CipherSuiteParams} instead of `KemId.DhkemP256HkdfSha256`
+ * as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   DhkemP256HkdfSha256,
+ *   HkdfSha256,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class DhkemP256HkdfSha256 extends (/* unused pure expression or super */ null && (DhkemP256HkdfSha256Native)) {
+}
+/**
+ * The DHKEM(P-384, HKDF-SHA384) for HPKE KEM implementing {@link KemInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `kem` parameter of {@link CipherSuiteParams} instead of `KemId.DhkemP384HkdfSha384`
+ * as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   DhkemP384HkdfSha384,
+ *   HkdfSha384,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP384HkdfSha384(),
+ *   kdf: new HkdfSha384(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class DhkemP384HkdfSha384 extends (/* unused pure expression or super */ null && (DhkemP384HkdfSha384Native)) {
+}
+/**
+ * The DHKEM(P-521, HKDF-SHA512) for HPKE KEM implementing {@link KemInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `kem` parameter of {@link CipherSuiteParams} instead of `KemId.DhkemP521HkdfSha512`
+ * as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes256Gcm,
+ *   CipherSuite,
+ *   DhkemP521HkdfSha512,
+ *   HkdfSha512,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP521HkdfSha512(),
+ *   kdf: new HkdfSha512(),
+ *   aead: new Aes256Gcm(),
+ * });
+ * ```
+ */
+class DhkemP521HkdfSha512 extends (/* unused pure expression or super */ null && (DhkemP521HkdfSha512Native)) {
+}
+/**
+ * The HKDF-SHA256 for HPKE KDF implementing {@link KdfInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `kem` parameter of {@link CipherSuiteParams} instead of `KdfId.HkdfSha256`.
+ *
+ * The KDF class can only derive keys of the same length as the `hashSize`.
+ * If you want to derive keys longer than the `hashSize`,
+ * please use {@link https://jsr.io/@hpke/hpke-js/doc/~/CipherSuite | hpke-js#CipherSuite}.
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   DhkemP256HkdfSha256,
+ *   HkdfSha256,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP256HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class HkdfSha256 extends HkdfSha256Native {
+}
+/**
+ * The HKDF-SHA384 for HPKE KDF implementing {@link KdfInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `kem` parameter of {@link CipherSuiteParams} instead of `KdfId.HkdfSha384`.
+ *
+ * The KDF class can only derive keys of the same length as the `hashSize`.
+ * If you want to derive keys longer than the `hashSize`,
+ * please use {@link https://jsr.io/@hpke/hpke-js/doc/~/CipherSuite | hpke-js#CipherSuite}.
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   DhkemP384HkdfSha384,
+ *   HkdfSha384,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP384HkdfSha384(),
+ *   kdf: new HkdfSha384(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class HkdfSha384 extends (/* unused pure expression or super */ null && (HkdfSha384Native)) {
+}
+/**
+ * The HKDF-SHA512 for HPKE KDF implementing {@link KdfInterface}.
+ *
+ * When using `@hpke/core`, the instance of this class must be specified
+ * to the `kem` parameter of {@link CipherSuiteParams} instead of `KdfId.HkdfSha512`.
+ *
+ * The KDF class can only derive keys of the same length as the `hashSize`.
+ * If you want to derive keys longer than the `hashSize`,
+ * please use {@link https://jsr.io/@hpke/hpke-js/doc/~/CipherSuite | hpke-js#CipherSuite}.
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes256Gcm,
+ *   CipherSuite,
+ *   DhkemP521HkdfSha512,
+ *   HkdfSha512,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemP521HkdfSha512(),
+ *   kdf: new HkdfSha512(),
+ *   aead: new Aes256Gcm(),
+ * });
+ * ```
+ */
+class HkdfSha512 extends (/* unused pure expression or super */ null && (HkdfSha512Native)) {
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/kems/dhkemPrimitives/x25519.js
+
+const ALG_NAME = "X25519";
+// deno-fmt-ignore
+const PKCS8_ALG_ID_X25519 = new Uint8Array([
+    0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
+    0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20,
+]);
+const BASE_POINT_X25519 = /* @__PURE__ */ (() => {
+    const p = new Uint8Array(32);
+    p[0] = 9;
+    return p;
+})();
+class X25519 extends NativeAlgorithm {
+    constructor(hkdf) {
+        super();
+        Object.defineProperty(this, "_hkdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_alg", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nPk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nSk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nDh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_pkcs8AlgId", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this._alg = { name: ALG_NAME };
+        this._hkdf = hkdf;
+        this._nPk = 32;
+        this._nSk = 32;
+        this._nDh = 32;
+        this._pkcs8AlgId = PKCS8_ALG_ID_X25519;
+    }
+    async serializePublicKey(key) {
+        await this._setup();
+        try {
+            return await this._api.exportKey("raw", key);
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async deserializePublicKey(key) {
+        await this._setup();
+        try {
+            return await this._importRawKey(hkdf_toArrayBuffer(key), true);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async serializePrivateKey(key) {
+        await this._setup();
+        try {
+            const jwk = await this._api.exportKey("jwk", key);
+            if (!("d" in jwk)) {
+                throw new Error("Not private key");
+            }
+            return misc_base64UrlToBytes(jwk["d"]).buffer;
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async deserializePrivateKey(key) {
+        await this._setup();
+        try {
+            return await this._importRawKey(hkdf_toArrayBuffer(key), false);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async importKey(format, key, isPublic) {
+        await this._setup();
+        try {
+            if (format === "raw") {
+                return await this._importRawKey(key, isPublic);
+            }
+            // jwk
+            if (key instanceof ArrayBuffer) {
+                throw new Error("Invalid jwk key format");
+            }
+            return await this._importJWK(key, isPublic);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async generateKeyPair() {
+        await this._setup();
+        try {
+            return await this._api.generateKey(ALG_NAME, true, dhkemPrimitives_KEM_USAGES);
+        }
+        catch (e) {
+            throw new errors_NotSupportedError(e);
+        }
+    }
+    async deriveKeyPair(ikm) {
+        await this._setup();
+        try {
+            const rawIkm = hkdf_toArrayBuffer(ikm);
+            const dkpPrk = await this._hkdf.labeledExtract(consts_EMPTY, dhkemPrimitives_LABEL_DKP_PRK, new Uint8Array(rawIkm));
+            const rawSk = await this._hkdf.labeledExpand(dkpPrk, dhkemPrimitives_LABEL_SK, consts_EMPTY, this._nSk);
+            const rawSkBytes = new Uint8Array(rawSk);
+            const sk = await this._deserializePkcs8Key(rawSkBytes);
+            rawSkBytes.fill(0);
+            return {
+                privateKey: sk,
+                publicKey: await this.derivePublicKey(sk),
+            };
+        }
+        catch (e) {
+            throw new errors_DeriveKeyPairError(e);
+        }
+    }
+    async derivePublicKey(key) {
+        await this._setup();
+        try {
+            const jwk = await this._api.exportKey("jwk", key);
+            delete jwk["d"];
+            delete jwk["key_ops"];
+            return await this._api.importKey("jwk", jwk, this._alg, true, []);
+        }
+        catch {
+            try {
+                // Firefox fails to export JWK from some imported X25519 private keys.
+                const bp = await this._api.importKey("raw", BASE_POINT_X25519.buffer, this._alg, true, []);
+                const bits = await this._api.deriveBits({
+                    name: ALG_NAME,
+                    public: bp,
+                }, key, this._nPk * 8);
+                return await this._api.importKey("raw", bits, this._alg, true, []);
+            }
+            catch (e) {
+                throw new errors_DeserializeError(e);
+            }
+        }
+    }
+    async dh(sk, pk) {
+        await this._setup();
+        try {
+            const bits = await this._api.deriveBits({
+                name: ALG_NAME,
+                public: pk,
+            }, sk, this._nDh * 8);
+            return bits;
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async _importRawKey(key, isPublic) {
+        if (isPublic && key.byteLength !== this._nPk) {
+            throw new Error("Invalid public key for the ciphersuite");
+        }
+        if (!isPublic && key.byteLength !== this._nSk) {
+            throw new Error("Invalid private key for the ciphersuite");
+        }
+        if (isPublic) {
+            return await this._api.importKey("raw", key, this._alg, true, []);
+        }
+        return await this._deserializePkcs8Key(new Uint8Array(key));
+    }
+    async _importJWK(key, isPublic) {
+        if (typeof key.kty === "undefined" || key.kty !== "OKP") {
+            throw new Error(`Invalid kty: ${key.crv}`);
+        }
+        if (typeof key.crv === "undefined" || key.crv !== ALG_NAME) {
+            throw new Error(`Invalid crv: ${key.crv}`);
+        }
+        if (isPublic) {
+            if (typeof key.d !== "undefined") {
+                throw new Error("Invalid key: `d` should not be set");
+            }
+            return await this._api.importKey("jwk", key, this._alg, true, []);
+        }
+        if (typeof key.d === "undefined") {
+            throw new Error("Invalid key: `d` not found");
+        }
+        return await this._api.importKey("jwk", key, this._alg, true, dhkemPrimitives_KEM_USAGES);
+    }
+    async _deserializePkcs8Key(k) {
+        const pkcs8Key = new Uint8Array(this._pkcs8AlgId.length + k.length);
+        pkcs8Key.set(this._pkcs8AlgId, 0);
+        pkcs8Key.set(k, this._pkcs8AlgId.length);
+        return await this._api.importKey("pkcs8", pkcs8Key, this._alg, true, dhkemPrimitives_KEM_USAGES);
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/kems/dhkemX25519.js
+
+
+/**
+ * The DHKEM(X25519, HKDF-SHA256) for HPKE KEM implementing {@link KemInterface}.
+ *
+ * The instance of this class can be specified to the
+ * {@link https://jsr.io/@hpke/core/doc/~/CipherSuiteParams | CipherSuiteParams} as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes128Gcm,
+ *   CipherSuite,
+ *   HkdfSha256,
+ *   DhkemX25519HkdfSha256,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemX25519HkdfSha256(),
+ *   kdf: new HkdfSha256(),
+ *   aead: new Aes128Gcm(),
+ * });
+ * ```
+ */
+class DhkemX25519HkdfSha256 extends Dhkem {
+    constructor() {
+        const kdf = new HkdfSha256Native();
+        super(identifiers_KemId.DhkemX25519HkdfSha256, new X25519(kdf), kdf);
+        /** KemId.DhkemX25519HkdfSha256 (0x0020) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_KemId.DhkemX25519HkdfSha256
+        });
+        /** 32 */
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+        /** 32 */
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+        /** 32 */
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+        /** 32 */
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 32
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/kems/dhkemPrimitives/x448.js
+
+const x448_ALG_NAME = "X448";
+// deno-fmt-ignore
+const PKCS8_ALG_ID_X448 = new Uint8Array([
+    0x30, 0x46, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06,
+    0x03, 0x2b, 0x65, 0x6f, 0x04, 0x3a, 0x04, 0x38,
+]);
+const BASE_POINT_X448 = /* @__PURE__ */ (() => {
+    const p = new Uint8Array(56);
+    p[0] = 5;
+    return p;
+})();
+class X448 extends NativeAlgorithm {
+    constructor(hkdf) {
+        super();
+        Object.defineProperty(this, "_hkdf", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_alg", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nPk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nSk", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_nDh", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        Object.defineProperty(this, "_pkcs8AlgId", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: void 0
+        });
+        this._alg = { name: x448_ALG_NAME };
+        this._hkdf = hkdf;
+        this._nPk = 56;
+        this._nSk = 56;
+        this._nDh = 56;
+        this._pkcs8AlgId = PKCS8_ALG_ID_X448;
+    }
+    async serializePublicKey(key) {
+        await this._setup();
+        try {
+            return await this._api.exportKey("raw", key);
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async deserializePublicKey(key) {
+        await this._setup();
+        try {
+            return await this._importRawKey(hkdf_toArrayBuffer(key), true);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async serializePrivateKey(key) {
+        await this._setup();
+        try {
+            const jwk = await this._api.exportKey("jwk", key);
+            if (!("d" in jwk)) {
+                throw new Error("Not private key");
+            }
+            return misc_base64UrlToBytes(jwk["d"]).buffer;
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async deserializePrivateKey(key) {
+        await this._setup();
+        try {
+            return await this._importRawKey(hkdf_toArrayBuffer(key), false);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async importKey(format, key, isPublic) {
+        await this._setup();
+        try {
+            if (format === "raw") {
+                return await this._importRawKey(key, isPublic);
+            }
+            // jwk
+            if (key instanceof ArrayBuffer) {
+                throw new Error("Invalid jwk key format");
+            }
+            return await this._importJWK(key, isPublic);
+        }
+        catch (e) {
+            throw new errors_DeserializeError(e);
+        }
+    }
+    async generateKeyPair() {
+        await this._setup();
+        try {
+            return await this._api.generateKey(x448_ALG_NAME, true, dhkemPrimitives_KEM_USAGES);
+        }
+        catch (e) {
+            throw new errors_NotSupportedError(e);
+        }
+    }
+    async deriveKeyPair(ikm) {
+        await this._setup();
+        try {
+            const rawIkm = hkdf_toArrayBuffer(ikm);
+            const dkpPrk = await this._hkdf.labeledExtract(consts_EMPTY, dhkemPrimitives_LABEL_DKP_PRK, new Uint8Array(rawIkm));
+            const rawSk = await this._hkdf.labeledExpand(dkpPrk, dhkemPrimitives_LABEL_SK, consts_EMPTY, this._nSk);
+            const rawSkBytes = new Uint8Array(rawSk);
+            const sk = await this._deserializePkcs8Key(rawSkBytes);
+            rawSkBytes.fill(0);
+            return {
+                privateKey: sk,
+                publicKey: await this.derivePublicKey(sk),
+            };
+        }
+        catch (e) {
+            throw new errors_DeriveKeyPairError(e);
+        }
+    }
+    async derivePublicKey(key) {
+        await this._setup();
+        try {
+            const jwk = await this._api.exportKey("jwk", key);
+            delete jwk["d"];
+            delete jwk["key_ops"];
+            return await this._api.importKey("jwk", jwk, this._alg, true, []);
+        }
+        catch {
+            try {
+                // Some runtimes cannot export JWK from imported X448 private keys.
+                const bp = await this._api.importKey("raw", BASE_POINT_X448.buffer, this._alg, true, []);
+                const bits = await this._api.deriveBits({
+                    name: x448_ALG_NAME,
+                    public: bp,
+                }, key, this._nPk * 8);
+                return await this._api.importKey("raw", bits, this._alg, true, []);
+            }
+            catch (e) {
+                throw new errors_DeserializeError(e);
+            }
+        }
+    }
+    async dh(sk, pk) {
+        await this._setup();
+        try {
+            const bits = await this._api.deriveBits({
+                name: x448_ALG_NAME,
+                public: pk,
+            }, sk, this._nDh * 8);
+            return bits;
+        }
+        catch (e) {
+            throw new errors_SerializeError(e);
+        }
+    }
+    async _importRawKey(key, isPublic) {
+        if (isPublic && key.byteLength !== this._nPk) {
+            throw new Error("Invalid public key for the ciphersuite");
+        }
+        if (!isPublic && key.byteLength !== this._nSk) {
+            throw new Error("Invalid private key for the ciphersuite");
+        }
+        if (isPublic) {
+            return await this._api.importKey("raw", key, this._alg, true, []);
+        }
+        return await this._deserializePkcs8Key(new Uint8Array(key));
+    }
+    async _importJWK(key, isPublic) {
+        if (typeof key.kty === "undefined" || key.kty !== "OKP") {
+            throw new Error(`Invalid kty: ${key.crv}`);
+        }
+        if (typeof key.crv === "undefined" || key.crv !== x448_ALG_NAME) {
+            throw new Error(`Invalid crv: ${key.crv}`);
+        }
+        if (isPublic) {
+            if (typeof key.d !== "undefined") {
+                throw new Error("Invalid key: `d` should not be set");
+            }
+            return await this._api.importKey("jwk", key, this._alg, true, []);
+        }
+        if (typeof key.d === "undefined") {
+            throw new Error("Invalid key: `d` not found");
+        }
+        return await this._api.importKey("jwk", key, this._alg, true, dhkemPrimitives_KEM_USAGES);
+    }
+    async _deserializePkcs8Key(k) {
+        const pkcs8Key = new Uint8Array(this._pkcs8AlgId.length + k.length);
+        pkcs8Key.set(this._pkcs8AlgId, 0);
+        pkcs8Key.set(k, this._pkcs8AlgId.length);
+        return await this._api.importKey("pkcs8", pkcs8Key, this._alg, true, dhkemPrimitives_KEM_USAGES);
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/src/kems/dhkemX448.js
+
+
+/**
+ * The DHKEM(X448, HKDF-SHA512) for HPKE KEM implementing {@link KemInterface}.
+ *
+ * The instance of this class can be specified to the
+ * {@link https://jsr.io/@hpke/core/doc/~/CipherSuiteParams | CipherSuiteParams} as follows:
+ *
+ * @example
+ *
+ * ```ts
+ * import {
+ *   Aes256Gcm,
+ *   CipherSuite,
+ *   HkdfSha512,
+ *   DhkemX448HkdfSha512,
+ * } from "@hpke/core";
+ *
+ * const suite = new CipherSuite({
+ *   kem: new DhkemX448HkdfSha512(),
+ *   kdf: new HkdfSha512(),
+ *   aead: new Aes256Gcm(),
+ * });
+ * ```
+ */
+class DhkemX448HkdfSha512 extends Dhkem {
+    constructor() {
+        const kdf = new hkdf_HkdfSha512Native();
+        super(identifiers_KemId.DhkemX448HkdfSha512, new X448(kdf), kdf);
+        /** KemId.DhkemX448HkdfSha512 (0x0021) */
+        Object.defineProperty(this, "id", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: identifiers_KemId.DhkemX448HkdfSha512
+        });
+        /** 64 */
+        Object.defineProperty(this, "secretSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 64
+        });
+        /** 56 */
+        Object.defineProperty(this, "encSize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 56
+        });
+        /** 56 */
+        Object.defineProperty(this, "publicKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 56
+        });
+        /** 56 */
+        Object.defineProperty(this, "privateKeySize", {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: 56
+        });
+    }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@hpke/core/esm/mod.js
+
+
+
+
+
+
+
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@noble/ciphers/utils.js
+/**
+ * Utilities for hex, bytes, CSPRNG.
+ * @module
+ */
+/*! noble-ciphers - MIT License (c) 2023 Paul Miller (paulmillr.com) */
+/**
+ * Checks if something is Uint8Array. Be careful: nodejs Buffer will return true.
+ * @param a - Value to inspect.
+ * @returns `true` when the value is a Uint8Array view, including Node's `Buffer`.
+ * @example
+ * Guards a value before treating it as raw key material.
+ *
+ * ```ts
+ * isBytes(new Uint8Array());
+ * ```
+ */
+function utils_isBytes(a) {
+    // Plain `instanceof Uint8Array` is too strict for some Buffer / proxy /
+    // cross-realm cases. The fallback still requires a real ArrayBuffer view
+    // so plain JSON-deserialized `{ constructor: ... }`
+    // spoofing is rejected, and `BYTES_PER_ELEMENT === 1` keeps the fallback on byte-oriented views.
+    return (a instanceof Uint8Array ||
+        (ArrayBuffer.isView(a) &&
+            a.constructor.name === 'Uint8Array' &&
+            'BYTES_PER_ELEMENT' in a &&
+            a.BYTES_PER_ELEMENT === 1));
+}
+/**
+ * Asserts something is boolean.
+ * @param b - Value to validate.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Validates a boolean option before branching on it.
+ *
+ * ```ts
+ * abool(true);
+ * ```
+ */
+function abool(b) {
+    if (typeof b !== 'boolean')
+        throw new TypeError(`boolean expected, not ${b}`);
+}
+/**
+ * Asserts something is a non-negative safe integer.
+ * @param n - Value to validate.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws On wrong argument ranges or values. {@link RangeError}
+ * @example
+ * Validates a non-negative length or counter.
+ *
+ * ```ts
+ * anumber(1);
+ * ```
+ */
+function utils_anumber(n) {
+    if (typeof n !== 'number')
+        throw new TypeError('number expected, got ' + typeof n);
+    if (!Number.isSafeInteger(n) || n < 0)
+        throw new RangeError('positive integer expected, got ' + n);
+}
+/**
+ * Asserts something is Uint8Array.
+ * @param value - Value to validate.
+ * @param length - Expected byte length.
+ * @param title - Optional label used in error messages.
+ * @returns The validated byte array.
+ * On Node, `Buffer` is accepted too because it is a Uint8Array view.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws On wrong argument lengths. {@link RangeError}
+ * @example
+ * Validates a fixed-length nonce or key buffer.
+ *
+ * ```ts
+ * abytes(new Uint8Array([1, 2]), 2);
+ * ```
+ */
+function utils_abytes(value, length, title = '') {
+    const bytes = utils_isBytes(value);
+    const len = value?.length;
+    const needsLen = length !== undefined;
+    if (!bytes || (needsLen && len !== length)) {
+        const prefix = title && `"${title}" `;
+        const ofLen = needsLen ? ` of length ${length}` : '';
+        const got = bytes ? `length=${len}` : `type=${typeof value}`;
+        const message = prefix + 'expected Uint8Array' + ofLen + ', got ' + got;
+        if (!bytes)
+            throw new TypeError(message);
+        throw new RangeError(message);
+    }
+    return value;
+}
+/**
+ * Asserts a hash- or MAC-like instance has not been destroyed or finished.
+ * @param instance - Stateful instance to validate.
+ * @param checkFinished - Whether to reject finished instances.
+ * When `false`, only `destroyed` is checked.
+ * @throws If the hash instance has already been destroyed or finalized. {@link Error}
+ * @example
+ * Guards against calling `update()` or `digest()` on a finished hash.
+ *
+ * ```ts
+ * aexists({ destroyed: false, finished: false });
+ * ```
+ */
+function utils_aexists(instance, checkFinished = true) {
+    if (instance.destroyed)
+        throw new Error('Hash instance has been destroyed');
+    if (checkFinished && instance.finished)
+        throw new Error('Hash#digest() has already been called');
+}
+/**
+ * Asserts output is a properly-sized byte array.
+ * @param out - Output buffer to validate.
+ * @param instance - Hash-like instance providing `outputLen`.
+ * This is the relaxed `digestInto()`-style contract: output must be at least `outputLen`,
+ * unlike one-shot cipher helpers elsewhere in the repo that often require exact lengths.
+ * @throws On wrong argument types. {@link TypeError}
+ * @param onlyAligned - Whether `out` must be 4-byte aligned for zero-allocation word views.
+ * @throws On wrong output buffer lengths. {@link RangeError}
+ * @throws On wrong output buffer alignment. {@link Error}
+ * @example
+ * Verifies that a caller-provided output buffer is large enough.
+ *
+ * ```ts
+ * aoutput(new Uint8Array(16), { outputLen: 16 });
+ * ```
+ */
+function utils_aoutput(out, instance, onlyAligned = false) {
+    utils_abytes(out, undefined, 'output');
+    const min = instance.outputLen;
+    if (out.length < min) {
+        throw new RangeError('digestInto() expects output buffer of length at least ' + min);
+    }
+    if (onlyAligned && !isAligned32(out))
+        throw new Error('invalid output, must be aligned');
+}
+/**
+ * Casts a typed-array view to Uint8Array.
+ * @param arr - Typed-array view to reinterpret.
+ * @returns Uint8Array view over the same bytes.
+ * @example
+ * Views 32-bit words as raw bytes without copying.
+ *
+ * ```ts
+ * u8(new Uint32Array([1]));
+ * ```
+ */
+function u8(arr) {
+    return new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+}
+/**
+ * Casts a typed-array view to Uint32Array.
+ * @param arr - Typed-array view to reinterpret.
+ * @returns Uint32Array view over the same bytes. Callers are expected to provide a
+ * 4-byte-aligned offset; trailing `1..3` bytes are silently dropped.
+ * @example
+ * Views a byte buffer as 32-bit words for block processing.
+ *
+ * ```ts
+ * u32(new Uint8Array(4));
+ * ```
+ */
+function utils_u32(arr) {
+    return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+}
+/**
+ * Zeroizes typed arrays in place.
+ * Warning: JS provides no guarantees.
+ * @param arrays - Arrays to wipe.
+ * @example
+ * Wipes a temporary key buffer after use.
+ *
+ * ```ts
+ * const bytes = new Uint8Array([1]);
+ * clean(bytes);
+ * ```
+ */
+function utils_clean(...arrays) {
+    for (let i = 0; i < arrays.length; i++) {
+        arrays[i].fill(0);
+    }
+}
+/**
+ * Creates a DataView for byte-level manipulation.
+ * @param arr - Typed-array view to wrap.
+ * @returns DataView over the same bytes.
+ * @example
+ * Creates an endian-aware view for length encoding.
+ *
+ * ```ts
+ * createView(new Uint8Array(4));
+ * ```
+ */
+function utils_createView(arr) {
+    return new DataView(arr.buffer, arr.byteOffset, arr.byteLength);
+}
+/**
+ * Whether the current platform is little-endian.
+ * Most are; some IBM systems are not.
+ */
+const utils_isLE = /* @__PURE__ */ (() => new Uint8Array(new Uint32Array([0x11223344]).buffer)[0] === 0x44)();
+/**
+ * Reverses byte order of one 32-bit word.
+ * @param word - Unsigned 32-bit word to swap.
+ * @returns The same word with bytes reversed.
+ * @example
+ * Swaps a big-endian word into little-endian byte order.
+ *
+ * ```ts
+ * byteSwap(0x11223344);
+ * ```
+ */
+const utils_byteSwap = (word) => ((word << 24) & 0xff000000) |
+    ((word << 8) & 0xff0000) |
+    ((word >>> 8) & 0xff00) |
+    ((word >>> 24) & 0xff);
+/**
+ * Normalizes one 32-bit word to the little-endian representation expected by cipher cores.
+ * @param n - Unsigned 32-bit word to normalize.
+ * @returns Little-endian normalized word on big-endian hosts, else the input word unchanged.
+ * @example
+ * Normalizes a host-endian word before passing it into an ARX/AES core.
+ *
+ * ```ts
+ * swap8IfBE(0x11223344);
+ * ```
+ */
+const utils_swap8IfBE = utils_isLE
+    ? (n) => n
+    : (n) => utils_byteSwap(n) >>> 0;
+/**
+ * Byte-swaps every word of a Uint32Array in place.
+ * @param arr - Uint32Array whose words should be swapped.
+ * @returns The same array after in-place byte swapping.
+ * @example
+ * Swaps every 32-bit word in a word-view buffer.
+ *
+ * ```ts
+ * byteSwap32(new Uint32Array([0x11223344]));
+ * ```
+ */
+const utils_byteSwap32 = (arr) => {
+    for (let i = 0; i < arr.length; i++)
+        arr[i] = utils_byteSwap(arr[i]);
+    return arr;
+};
+/**
+ * Normalizes a Uint32Array view to the little-endian representation expected by cipher cores.
+ * @param u - Word view to normalize in place.
+ * @returns Little-endian normalized word view.
+ * @example
+ * Normalizes a word-view buffer before block processing.
+ *
+ * ```ts
+ * swap32IfBE(new Uint32Array([0x11223344]));
+ * ```
+ */
+const utils_swap32IfBE = utils_isLE
+    ? (u) => u
+    : utils_byteSwap32;
+// Built-in hex conversion:
+// {@link https://caniuse.com/mdn-javascript_builtins_uint8array_fromhex | caniuse entry}
+const utils_hasHexBuiltin = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => 
+// @ts-ignore
+typeof Uint8Array.from([]).toHex === 'function' && typeof Uint8Array.fromHex === 'function')()));
+// Array where index 0xf0 (240) is mapped to string 'f0'
+const utils_hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+/**
+ * Convert byte array to hex string. Uses built-in function, when available.
+ * @param bytes - Bytes to encode.
+ * @returns Lowercase hexadecimal string.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Formats ciphertext bytes for logs or test vectors.
+ *
+ * ```ts
+ * bytesToHex(Uint8Array.from([0xca, 0xfe, 0x01, 0x23])); // 'cafe0123'
+ * ```
+ */
+function utils_bytesToHex(bytes) {
+    utils_abytes(bytes);
+    // @ts-ignore
+    if (utils_hasHexBuiltin)
+        return bytes.toHex();
+    // pre-caching improves the speed 6x
+    let hex = '';
+    for (let i = 0; i < bytes.length; i++) {
+        hex += utils_hexes[bytes[i]];
+    }
+    return hex;
+}
+// We use optimized technique to convert hex string to byte array
+const utils_asciis = { _0: 48, _9: 57, A: 65, F: 70, a: 97, f: 102 };
+function utils_asciiToBase16(ch) {
+    if (ch >= utils_asciis._0 && ch <= utils_asciis._9)
+        return ch - utils_asciis._0; // '2' => 50-48
+    if (ch >= utils_asciis.A && ch <= utils_asciis.F)
+        return ch - (utils_asciis.A - 10); // 'B' => 66-(65-10)
+    if (ch >= utils_asciis.a && ch <= utils_asciis.f)
+        return ch - (utils_asciis.a - 10); // 'b' => 98-(97-10)
+    return;
+}
+/**
+ * Convert hex string to byte array. Uses built-in function, when available.
+ * @param hex - Hexadecimal string to decode.
+ * @returns Decoded bytes.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws On malformed hexadecimal input. {@link RangeError}
+ * @example
+ * Parses a hex test vector into bytes.
+ *
+ * ```ts
+ * hexToBytes('cafe0123'); // Uint8Array.from([0xca, 0xfe, 0x01, 0x23])
+ * ```
+ */
+function utils_hexToBytes(hex) {
+    if (typeof hex !== 'string')
+        throw new TypeError('hex string expected, got ' + typeof hex);
+    if (utils_hasHexBuiltin) {
+        try {
+            return Uint8Array.fromHex(hex);
+        }
+        catch (error) {
+            if (error instanceof SyntaxError)
+                throw new RangeError(error.message);
+            throw error;
+        }
+    }
+    const hl = hex.length;
+    const al = hl / 2;
+    if (hl % 2)
+        throw new RangeError('hex string expected, got unpadded hex of length ' + hl);
+    const array = new Uint8Array(al);
+    for (let ai = 0, hi = 0; ai < al; ai++, hi += 2) {
+        const n1 = utils_asciiToBase16(hex.charCodeAt(hi));
+        const n2 = utils_asciiToBase16(hex.charCodeAt(hi + 1));
+        if (n1 === undefined || n2 === undefined) {
+            const char = hex[hi] + hex[hi + 1];
+            throw new RangeError('hex string expected, got non-hex character "' + char + '" at index ' + hi);
+        }
+        array[ai] = n1 * 16 + n2; // multiply first octet, e.g. 'a3' => 10*16+3 => 160 + 3 => 163
+    }
+    return array;
+}
+// Used in micro
+/**
+ * Converts a big-endian hex string into bigint.
+ * @param hex - Hexadecimal string without `0x`.
+ * @returns Parsed bigint value. The empty string is treated as `0n`.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Parses a big-endian field element or counter from hex.
+ *
+ * ```ts
+ * hexToNumber('ff');
+ * ```
+ */
+function utils_hexToNumber(hex) {
+    if (typeof hex !== 'string')
+        throw new TypeError('hex string expected, got ' + typeof hex);
+    return BigInt(hex === '' ? '0' : '0x' + hex); // Big Endian
+}
+// Used in ff1
+// BE: Big Endian, LE: Little Endian
+/**
+ * Converts big-endian bytes into bigint.
+ * @param bytes - Big-endian bytes.
+ * @returns Parsed bigint value. Empty input is treated as `0n`.
+ * @throws On invalid byte input passed to the internal hex conversion. {@link TypeError}
+ * @example
+ * Reads a big-endian integer from serialized bytes.
+ *
+ * ```ts
+ * bytesToNumberBE(new Uint8Array([1, 0]));
+ * ```
+ */
+function utils_bytesToNumberBE(bytes) {
+    return utils_hexToNumber(utils_bytesToHex(bytes));
+}
+// Used in micro, ff1
+/**
+ * Converts a number into big-endian bytes of fixed length.
+ * @param n - Number to encode.
+ * @param len - Output length in bytes.
+ * @returns Big-endian bytes padded to `len`.
+ * Validation is indirect through `hexToBytes(...)`, so negative values, `len = 0`,
+ * and values that do not fit surface through the downstream hex parser instead of a
+ * dedicated range guard here.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws If the requested output length cannot represent the encoded value. {@link RangeError}
+ * @example
+ * Encodes a counter as fixed-width big-endian bytes.
+ *
+ * ```ts
+ * numberToBytesBE(1, 2);
+ * ```
+ */
+function utils_numberToBytesBE(n, len) {
+    // Reject coercible non-numeric inputs before string/hex conversion changes behavior.
+    if (typeof n === 'number')
+        utils_anumber(n);
+    else if (typeof n !== 'bigint')
+        throw new TypeError(`number or bigint expected, got ${typeof n}`);
+    utils_anumber(len);
+    return utils_hexToBytes(n.toString(16).padStart(len * 2, '0'));
+}
+/**
+ * Converts string to bytes using UTF8 encoding.
+ * @param str - String to encode.
+ * @returns UTF-8 bytes in a detached fresh Uint8Array copy.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Encodes application text before encryption or MACing.
+ *
+ * ```ts
+ * utf8ToBytes('abc'); // new Uint8Array([97, 98, 99])
+ * ```
+ */
+function utils_utf8ToBytes(str) {
+    if (typeof str !== 'string')
+        throw new TypeError('string expected');
+    return new Uint8Array(new TextEncoder().encode(str)); // {@link https://bugzil.la/1681809 | Firefox bug 1681809}
+}
+/**
+ * Converts bytes to string using UTF8 encoding.
+ * @param bytes - UTF-8 bytes.
+ * @returns Decoded string. Input validation is delegated to `TextDecoder`, and malformed
+ * UTF-8 is replacement-decoded instead of rejected.
+ * @example
+ * Decodes UTF-8 plaintext back into a string.
+ *
+ * ```ts
+ * bytesToUtf8(new Uint8Array([97, 98, 99])); // 'abc'
+ * ```
+ */
+function utils_bytesToUtf8(bytes) {
+    return new TextDecoder().decode(bytes);
+}
+/**
+ * Checks if two U8A use same underlying buffer and overlaps.
+ * This is invalid and can corrupt data.
+ * @param a - First byte view.
+ * @param b - Second byte view.
+ * @returns `true` when the views overlap in memory.
+ * @example
+ * Detects whether two slices alias the same backing buffer.
+ *
+ * ```ts
+ * overlapBytes(new Uint8Array(4), new Uint8Array(4));
+ * ```
+ */
+function overlapBytes(a, b) {
+    // Zero-length views cannot overwrite anything, even if their offset sits inside another range.
+    if (!a.byteLength || !b.byteLength)
+        return false;
+    return (a.buffer === b.buffer && // best we can do, may fail with an obscure Proxy
+        a.byteOffset < b.byteOffset + b.byteLength && // a starts before b end
+        b.byteOffset < a.byteOffset + a.byteLength // b starts before a end
+    );
+}
+/**
+ * If input and output overlap and input starts before output, we will overwrite end of input before
+ * we start processing it, so this is not supported for most ciphers
+ * (except chacha/salsa, which were designed for this)
+ * @param input - Input bytes.
+ * @param output - Output bytes.
+ * @throws If the output view would overwrite unread input bytes. {@link Error}
+ * @example
+ * Rejects an in-place layout that would overwrite unread input bytes.
+ *
+ * ```ts
+ * complexOverlapBytes(new Uint8Array(4), new Uint8Array(4));
+ * ```
+ */
+function complexOverlapBytes(input, output) {
+    // This is very cursed. It works somehow, but I'm completely unsure,
+    // reasoning about overlapping aligned windows is very hard.
+    if (overlapBytes(input, output) && input.byteOffset < output.byteOffset)
+        throw new Error('complex overlap of input and output is not supported');
+}
+/**
+ * Copies several Uint8Arrays into one.
+ * @param arrays - Byte arrays to concatenate.
+ * @returns Combined byte array.
+ * @throws On wrong argument types inside the byte-array list. {@link TypeError}
+ * @example
+ * Builds a `nonce || ciphertext` style buffer.
+ *
+ * ```ts
+ * concatBytes(new Uint8Array([1]), new Uint8Array([2]));
+ * ```
+ */
+function utils_concatBytes(...arrays) {
+    let sum = 0;
+    for (let i = 0; i < arrays.length; i++) {
+        const a = arrays[i];
+        utils_abytes(a);
+        sum += a.length;
+    }
+    const res = new Uint8Array(sum);
+    for (let i = 0, pad = 0; i < arrays.length; i++) {
+        const a = arrays[i];
+        res.set(a, pad);
+        pad += a.length;
+    }
+    return res;
+}
+/**
+ * Merges user options into defaults.
+ * @param defaults - Default option values.
+ * @param opts - User-provided overrides.
+ * @returns Combined options object.
+ * The merge mutates `defaults` in place and returns the same object.
+ * @throws If options are missing or not an object. {@link Error}
+ * @example
+ * Applies user overrides to the default cipher options.
+ *
+ * ```ts
+ * checkOpts({ rounds: 20 }, { rounds: 8 });
+ * ```
+ */
+function checkOpts(defaults, opts) {
+    if (opts == null || typeof opts !== 'object')
+        throw new Error('options must be defined');
+    const merged = Object.assign(defaults, opts);
+    return merged;
+}
+/**
+ * Compares two byte arrays in kinda constant time once lengths already match.
+ * @param a - First byte array.
+ * @param b - Second byte array.
+ * @returns `true` when the arrays contain the same bytes. Different lengths still return early.
+ * @example
+ * Compares an expected authentication tag with the received one.
+ *
+ * ```ts
+ * equalBytes(new Uint8Array([1]), new Uint8Array([1]));
+ * ```
+ */
+function equalBytes(a, b) {
+    if (a.length !== b.length)
+        return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++)
+        diff |= a[i] ^ b[i];
+    return diff === 0;
+}
+/**
+ * Wraps a keyed MAC constructor into a one-shot helper with `.create()`.
+ * @param keyLen - Valid probe-key length used to read static metadata once.
+ * The probe key is only used for `outputLen` / `blockLen`, so callers with several valid key sizes
+ * can pass any representative size as long as those values stay fixed.
+ * @param macCons - Keyed MAC constructor or factory.
+ * @param fromMsg - Optional adapter that derives extra constructor args from the one-shot message.
+ * @returns Callable MAC helper with `.create()`.
+ */
+function wrapMacConstructor(keyLen, macCons, fromMsg) {
+    const mac = macCons;
+    const getArgs = (fromMsg || (() => []));
+    const macC = (msg, key) => mac(key, ...getArgs(msg))
+        .update(msg)
+        .digest();
+    const tmp = mac(new Uint8Array(keyLen), ...getArgs(new Uint8Array(0)));
+    macC.outputLen = tmp.outputLen;
+    macC.blockLen = tmp.blockLen;
+    macC.create = (key, ...args) => mac(key, ...args);
+    return macC;
+}
+/**
+ * Wraps a cipher: validates args, ensures encrypt() can only be called once.
+ * Used internally by the exported cipher constructors.
+ * Output-buffer support is inferred from the wrapped `encrypt` / `decrypt`
+ * arity (`fn.length === 2`), and tag-bearing constructors are expected to use
+ * `args[1]` for optional AAD.
+ * @__NO_SIDE_EFFECTS__
+ * @param params - Static cipher metadata. See {@link CipherParams}.
+ * @param constructor - Cipher constructor.
+ * @returns Wrapped constructor with validation.
+ */
+const wrapCipher = (params, constructor) => {
+    function wrappedCipher(key, ...args) {
+        // Validate key
+        utils_abytes(key, undefined, 'key');
+        // Validate nonce if nonceLength is present
+        if (params.nonceLength !== undefined) {
+            const nonce = args[0];
+            utils_abytes(nonce, params.varSizeNonce ? undefined : params.nonceLength, 'nonce');
+        }
+        // Validate AAD if tagLength present
+        const tagl = params.tagLength;
+        if (tagl && args[1] !== undefined)
+            utils_abytes(args[1], undefined, 'AAD');
+        const cipher = constructor(key, ...args);
+        const checkOutput = (fnLength, output) => {
+            if (output !== undefined) {
+                if (fnLength !== 2)
+                    throw new Error('cipher output not supported');
+                utils_abytes(output, undefined, 'output');
+            }
+        };
+        // Create wrapped cipher with validation and single-use encryption
+        let called = false;
+        const wrCipher = {
+            encrypt(data, output) {
+                if (called)
+                    throw new Error('cannot encrypt() twice with same key + nonce');
+                called = true;
+                utils_abytes(data);
+                checkOutput(cipher.encrypt.length, output);
+                return cipher.encrypt(data, output);
+            },
+            decrypt(data, output) {
+                utils_abytes(data);
+                if (tagl && data.length < tagl)
+                    throw new Error('"ciphertext" expected length bigger than tagLength=' + tagl);
+                checkOutput(cipher.decrypt.length, output);
+                return cipher.decrypt(data, output);
+            },
+        };
+        return wrCipher;
+    }
+    Object.assign(wrappedCipher, params);
+    return wrappedCipher;
+};
+/**
+ * By default, returns u8a of length.
+ * When out is available, it checks it for validity and uses it.
+ * @param expectedLength - Required output length.
+ * @param out - Optional destination buffer.
+ * @param onlyAligned - Whether `out` must be 4-byte aligned.
+ * @returns Output buffer ready for writing.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws If the provided output buffer has the wrong size or alignment. {@link Error}
+ * @example
+ * Reuses a caller-provided output buffer when lengths match.
+ *
+ * ```ts
+ * getOutput(16, new Uint8Array(16));
+ * ```
+ */
+function getOutput(expectedLength, out, onlyAligned = true) {
+    if (out === undefined)
+        return new Uint8Array(expectedLength);
+    // Keep Buffer/cross-realm Uint8Array support here instead of trusting a shape-compatible object.
+    utils_abytes(out, undefined, 'output');
+    if (out.length !== expectedLength)
+        throw new Error('"output" expected Uint8Array of length ' + expectedLength + ', got: ' + out.length);
+    if (onlyAligned && !isAligned32(out))
+        throw new Error('invalid output, must be aligned');
+    return out;
+}
+/**
+ * Encodes data and AAD bit lengths into a 16-byte buffer.
+ * @param dataLength - Data length in bits.
+ * @param aadLength - AAD length in bits.
+ * The serialized block is still `aadLength || dataLength`, matching GCM/Poly1305
+ * conventions even though the helper parameter order is `(dataLength, aadLength)`.
+ * @param isLE - Whether to encode lengths as little-endian.
+ * @returns 16-byte length block.
+ * @throws On wrong argument types passed to the endian validator. {@link TypeError}
+ * @throws On wrong argument ranges or values. {@link RangeError}
+ * @example
+ * Builds the length block appended by GCM and Poly1305.
+ *
+ * ```ts
+ * u64Lengths(16, 8, true);
+ * ```
+ */
+function u64Lengths(dataLength, aadLength, isLE) {
+    // Reject coercible non-number lengths like '10' and true before BigInt(...) accepts them.
+    utils_anumber(dataLength);
+    utils_anumber(aadLength);
+    abool(isLE);
+    const num = new Uint8Array(16);
+    const view = utils_createView(num);
+    view.setBigUint64(0, BigInt(aadLength), isLE);
+    view.setBigUint64(8, BigInt(dataLength), isLE);
+    return num;
+}
+/**
+ * Checks whether a byte array is aligned to a 4-byte offset.
+ * @param bytes - Byte array to inspect.
+ * @returns `true` when the view is 4-byte aligned.
+ * @example
+ * Checks whether a buffer can be safely viewed as Uint32Array.
+ *
+ * ```ts
+ * isAligned32(new Uint8Array(4));
+ * ```
+ */
+function isAligned32(bytes) {
+    return bytes.byteOffset % 4 === 0;
+}
+/**
+ * Copies bytes into a new Uint8Array.
+ * @param bytes - Bytes to copy.
+ * @returns Copied byte array.
+ * @throws On wrong argument types. {@link TypeError}
+ * @example
+ * Copies input into an aligned Uint8Array before block processing.
+ *
+ * ```ts
+ * copyBytes(new Uint8Array([1, 2]));
+ * ```
+ */
+function utils_copyBytes(bytes) {
+    // `Uint8Array.from(...)` would also accept arrays / other typed arrays. Keep this helper strict
+    // because callers use it at byte-validation boundaries before mutating the detached copy.
+    return Uint8Array.from(utils_abytes(bytes));
+}
+/**
+ * Cryptographically secure PRNG.
+ * Uses internal OS-level `crypto.getRandomValues`.
+ * @param bytesLength - Number of bytes to produce.
+ * Validation is delegated to `Uint8Array(bytesLength)` and `getRandomValues`, so
+ * non-integers, negative lengths, and oversize requests surface backend/runtime errors.
+ * @returns Random byte array.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws On wrong argument ranges or values. {@link RangeError}
+ * @throws If the runtime does not expose `crypto.getRandomValues`. {@link Error}
+ * @example
+ * Generates a fresh nonce or key.
+ *
+ * ```ts
+ * randomBytes(16);
+ * ```
+ */
+function utils_randomBytes(bytesLength = 32) {
+    // Validate upfront so fractional / coercible lengths do not silently
+    // truncate through Uint8Array().
+    utils_anumber(bytesLength);
+    const cr = typeof globalThis === 'object' ? globalThis.crypto : null;
+    if (typeof cr?.getRandomValues !== 'function')
+        throw new Error('crypto.getRandomValues must be defined');
+    return cr.getRandomValues(new Uint8Array(bytesLength));
+}
+/**
+ * Uses CSPRNG for nonce, nonce injected in ciphertext.
+ * For `encrypt`, a `nonceBytes`-length buffer is fetched from CSPRNG and
+ * prepended to encrypted ciphertext. For `decrypt`, first `nonceBytes` of ciphertext
+ * are treated as nonce. The wrapper always allocates a fresh `nonce || ciphertext`
+ * buffer on encrypt and intentionally does not support caller-provided destination buffers.
+ * Too-short decrypt inputs are split into short/empty nonce views and then delegated
+ * to the wrapped cipher instead of being rejected here first.
+ *
+ * NOTE: Under the same key, using random nonces (e.g. `managedNonce`) with AES-GCM and ChaCha
+ * should be limited to `2**23` (8M) messages to get a collision chance of
+ * `2**-50`. Stretching to `2**32` (4B) messages would raise that chance to
+ * `2**-33`, still negligible but creeping up.
+ * @param fn - Cipher constructor that expects a nonce.
+ * @param randomBytes_ - Random-byte source used for nonce generation.
+ * @returns Cipher constructor that prepends the nonce to ciphertext.
+ * @throws On wrong argument types. {@link TypeError}
+ * @throws On invalid nonce lengths observed at wrapper construction or use. {@link RangeError}
+ * @example
+ * Prepends a fresh random nonce to every ciphertext.
+ *
+ * ```ts
+ * import { gcm } from '@noble/ciphers/aes.js';
+ * import { managedNonce, randomBytes } from '@noble/ciphers/utils.js';
+ * const wrapped = managedNonce(gcm);
+ * const key = randomBytes(16);
+ * const ciphertext = wrapped(key).encrypt(new Uint8Array([1, 2, 3]));
+ * wrapped(key).decrypt(ciphertext);
+ * ```
+ */
+function managedNonce(fn, randomBytes_ = utils_randomBytes) {
+    const { nonceLength } = fn;
+    utils_anumber(nonceLength);
+    const addNonce = (nonce, ciphertext, plaintext) => {
+        const out = utils_concatBytes(nonce, ciphertext);
+        // Wrapped ciphers may alias caller plaintext on encrypt(); never zero
+        // caller-owned buffers here.
+        if (!overlapBytes(plaintext, ciphertext))
+            ciphertext.fill(0);
+        return out;
+    };
+    // NOTE: we cannot support DST here, it would be mistake:
+    // - we don't know how much dst length cipher requires
+    // - nonce may unalign dst and break everything
+    // - we create new u8a anyway (concatBytes)
+    // - previously we passed all args to cipher, but that was mistake!
+    const res = ((key, ...args) => ({
+        encrypt(plaintext) {
+            utils_abytes(plaintext);
+            const nonce = randomBytes_(nonceLength);
+            const encrypted = fn(key, nonce, ...args).encrypt(plaintext);
+            // @ts-ignore
+            if (encrypted instanceof Promise)
+                return encrypted.then((ct) => addNonce(nonce, ct, plaintext));
+            return addNonce(nonce, encrypted, plaintext);
+        },
+        decrypt(ciphertext) {
+            utils_abytes(ciphertext);
+            const nonce = ciphertext.subarray(0, nonceLength);
+            const decrypted = ciphertext.subarray(nonceLength);
+            return fn(key, nonce, ...args).decrypt(decrypted);
+        },
+    }));
+    // Auto-nonce wrappers still preserve the wrapped payload geometry.
+    if ('blockSize' in fn)
+        res.blockSize = fn.blockSize;
+    if ('tagLength' in fn)
+        res.tagLength = fn.tagLength;
+    return res;
+}
+//# sourceMappingURL=utils.js.map
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@noble/ciphers/_polyval.js
+/**
+ * GHash from AES-GCM and its little-endian "mirror image" Polyval from AES-SIV.
+ *
+ * Implemented in terms of GHash with conversion function for keys
+ * GCM GHASH from
+ * {@link https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication800-38d.pdf | NIST SP800-38d},
+ * SIV from
+ * {@link https://www.rfc-editor.org/rfc/rfc8452 | RFC 8452}.
+ *
+ * GHASH   modulo: x^128 + x^7   + x^2   + x     + 1
+ * POLYVAL modulo: x^128 + x^127 + x^126 + x^121 + 1
+ *
+ * @module
+ */
+
+const BLOCK_SIZE = 16;
+// TODO: rewrite
+// temporary padding buffer
+// ZEROS32 aliases these bytes, so clean(ZEROS32) also resets this shared tail-padding scratch.
+const ZEROS16 = /* @__PURE__ */ new Uint8Array(16);
+const ZEROS32 = /* @__PURE__ */ utils_u32(ZEROS16);
+// GHASH reduces modulo x^128 + x^7 + x^2 + x + 1, so the low-degree terms
+// x^7 + x^2 + x + 1 become bits `11100001` = 0xe1 in R = 0xe1 || 0^120.
+const POLY = 0xe1;
+// v = 2*v % POLY
+// NOTE: because x + x = 0 (add/sub is same), mul2(x) != x+x
+// Montgomery ladder can multiply any field element with this doubling step;
+// addition stays simple xor.
+const mul2 = (s0, s1, s2, s3) => {
+    const hiBit = s3 & 1;
+    return {
+        s3: (s2 << 31) | (s3 >>> 1),
+        s2: (s1 << 31) | (s2 >>> 1),
+        s1: (s0 << 31) | (s1 >>> 1),
+        // NIST SP 800-38D §6.3 applies `V >> 1` and XORs R on carry. In this
+        // 4x32-bit split, R = 0xe1 || 0^120 lives in the top byte of s0.
+        s0: (s0 >>> 1) ^ ((POLY << 24) & -(hiBit & 1)), // reduce % poly
+    };
+};
+// Per-word part of RFC 8452 `ByteReverse`; callers also reverse the 32-bit word order.
+const swapLE = (n) => (((n >>> 0) & 0xff) << 24) |
+    (((n >>> 8) & 0xff) << 16) |
+    (((n >>> 16) & 0xff) << 8) |
+    ((n >>> 24) & 0xff) |
+    0;
+// POLYVAL first applies RFC 8452's per-word byte reversal, then re-normalizes
+// host-endian u32 loads to the little-endian word value `_updateBlock()` expects.
+const swap8IfLE = (n) => utils_swap8IfBE(swapLE(n));
+/**
+ * `mulX_GHASH(ByteReverse(H))` from RFC 8452 Appendix A.
+ * @param k mutated in place
+ */
+function _toGHASHKey(k) {
+    // The input is the original POLYVAL key H; reverse() materializes
+    // RFC 8452's `ByteReverse(H)` before the GHASH mulX step.
+    k.reverse();
+    const hiBit = k[15] & 1;
+    // k >>= 1
+    let carry = 0;
+    for (let i = 0; i < k.length; i++) {
+        const t = k[i];
+        k[i] = (t >>> 1) | carry;
+        carry = (t & 1) << 7;
+    }
+    k[0] ^= -hiBit & 0xe1; // if (hiBit) n ^= 0xe1000000000000000000000000000000;
+    return k;
+}
+// Precompute-window heuristic only: larger inputs trade memory for fewer table lookups.
+// Any caller-provided length hint still collapses to one of the supported windows {2, 4, 8}.
+const estimateWindow = (bytes) => {
+    if (bytes > 64 * 1024)
+        return 8;
+    if (bytes > 1024)
+        return 4;
+    return 2;
+};
+/**
+ * Incremental GHASH state for AES-GCM.
+ * @param key - 16-byte GHASH key.
+ * @param expectedLength - Expected message length for table sizing.
+ * Chunking is segment-based, not hash-streaming: every `update()` call is zero-padded
+ * to the next 16-byte boundary before it is absorbed. This matches the internal AES/GCM
+ * use where AAD, payload, and length block are separate padded segments.
+ * @example
+ * Feeds one ciphertext block into an incremental GHASH state with a fresh hash key.
+ *
+ * ```ts
+ * import { GHASH } from '@noble/ciphers/_polyval.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const mac = new GHASH(key);
+ * mac.update(new Uint8Array(16));
+ * mac.digest();
+ * ```
+ */
+class GHASH {
+    blockLen = BLOCK_SIZE;
+    outputLen = BLOCK_SIZE;
+    s0 = 0;
+    s1 = 0;
+    s2 = 0;
+    s3 = 0;
+    finished = false;
+    destroyed = false;
+    t;
+    W;
+    windowSize;
+    // We select bits per window adaptively based on expectedLength
+    constructor(key, expectedLength) {
+        utils_abytes(key, 16, 'key');
+        key = utils_copyBytes(key);
+        const kView = utils_createView(key);
+        let k0 = kView.getUint32(0, false);
+        let k1 = kView.getUint32(4, false);
+        let k2 = kView.getUint32(8, false);
+        let k3 = kView.getUint32(12, false);
+        // generate table of doubled keys (half of montgomery ladder)
+        const doubles = [];
+        for (let i = 0; i < 128; i++) {
+            doubles.push({ s0: swapLE(k0), s1: swapLE(k1), s2: swapLE(k2), s3: swapLE(k3) });
+            ({ s0: k0, s1: k1, s2: k2, s3: k3 } = mul2(k0, k1, k2, k3));
+        }
+        const W = estimateWindow(expectedLength || 1024);
+        if (![1, 2, 4, 8].includes(W))
+            throw new Error('ghash: invalid window size, expected 2, 4 or 8');
+        this.W = W;
+        const bits = 128; // always 128 bits;
+        const windows = bits / W;
+        const windowSize = (this.windowSize = 2 ** W);
+        const items = [];
+        // Create precompute table for window of W bits
+        for (let w = 0; w < windows; w++) {
+            // truth table: 00, 01, 10, 11
+            for (let byte = 0; byte < windowSize; byte++) {
+                // prettier-ignore
+                let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
+                for (let j = 0; j < W; j++) {
+                    const bit = (byte >>> (W - j - 1)) & 1;
+                    if (!bit)
+                        continue;
+                    const { s0: d0, s1: d1, s2: d2, s3: d3 } = doubles[W * w + j];
+                    ((s0 ^= d0), (s1 ^= d1), (s2 ^= d2), (s3 ^= d3));
+                }
+                items.push({ s0, s1, s2, s3 });
+            }
+        }
+        this.t = items;
+    }
+    _updateBlock(s0, s1, s2, s3) {
+        ((s0 ^= this.s0), (s1 ^= this.s1), (s2 ^= this.s2), (s3 ^= this.s3));
+        const { W, t, windowSize } = this;
+        // prettier-ignore
+        let o0 = 0, o1 = 0, o2 = 0, o3 = 0;
+        const mask = (1 << W) - 1; // 2**W will kill performance.
+        let w = 0;
+        // NIST SP 800-38D §6.3 interprets blocks as little-endian polynomials,
+        // so the lookup walk consumes each word byte-by-byte from
+        // least-significant to most-significant bits.
+        for (const num of [s0, s1, s2, s3]) {
+            for (let bytePos = 0; bytePos < 4; bytePos++) {
+                const byte = (num >>> (8 * bytePos)) & 0xff;
+                for (let bitPos = 8 / W - 1; bitPos >= 0; bitPos--) {
+                    const bit = (byte >>> (W * bitPos)) & mask;
+                    const { s0: e0, s1: e1, s2: e2, s3: e3 } = t[w * windowSize + bit];
+                    ((o0 ^= e0), (o1 ^= e1), (o2 ^= e2), (o3 ^= e3));
+                    w += 1;
+                }
+            }
+        }
+        this.s0 = o0;
+        this.s1 = o1;
+        this.s2 = o2;
+        this.s3 = o3;
+    }
+    update(data) {
+        utils_aexists(this);
+        utils_abytes(data);
+        data = utils_copyBytes(data);
+        const b32 = utils_u32(data);
+        const blocks = Math.floor(data.length / BLOCK_SIZE);
+        const left = data.length % BLOCK_SIZE;
+        for (let i = 0; i < blocks; i++) {
+            this._updateBlock(utils_swap8IfBE(b32[i * 4 + 0]), utils_swap8IfBE(b32[i * 4 + 1]), utils_swap8IfBE(b32[i * 4 + 2]), utils_swap8IfBE(b32[i * 4 + 3]));
+        }
+        if (left) {
+            ZEROS16.set(data.subarray(blocks * BLOCK_SIZE));
+            // Tail blocks go through the shared ZEROS32 scratch, so they need the same host-endian
+            // normalization as full blocks; otherwise segmented GHASH/POLYVAL updates diverge on BE.
+            this._updateBlock(utils_swap8IfBE(ZEROS32[0]), utils_swap8IfBE(ZEROS32[1]), utils_swap8IfBE(ZEROS32[2]), utils_swap8IfBE(ZEROS32[3]));
+            utils_clean(ZEROS32); // clean tmp buffer
+        }
+        return this;
+    }
+    destroy() {
+        // `aexists(this)` guards update/digest paths, so destroy must mark the instance unusable too.
+        this.destroyed = true;
+        const { t } = this;
+        // Wipe the key-derived precompute table; scalar accumulator words remain,
+        // but the destroyed guard blocks further use.
+        // clean precompute table
+        for (const elm of t) {
+            ((elm.s0 = 0), (elm.s1 = 0), (elm.s2 = 0), (elm.s3 = 0));
+        }
+    }
+    digestInto(out) {
+        utils_aexists(this);
+        // `digestInto(out)` is the no-allocation fast path, so callers must pass a
+        // 32-bit-aligned buffer before we reinterpret it with `u32(out)`.
+        utils_aoutput(out, this, true);
+        this.finished = true;
+        // NIST SP 800-38D §6.4 returns the final 128-bit block Y_m.
+        // `digestInto()` follows the relaxed `aoutput()` contract, so only
+        // out[0..15] may be touched.
+        const { s0, s1, s2, s3 } = this;
+        const o32 = utils_u32(out);
+        o32[0] = s0;
+        o32[1] = s1;
+        o32[2] = s2;
+        o32[3] = s3;
+        utils_swap32IfBE(o32);
+    }
+    digest() {
+        const res = new Uint8Array(BLOCK_SIZE);
+        this.digestInto(res);
+        // `res` is independent of internal state, so it stays valid after destroy() wipes the table.
+        this.destroy();
+        return res;
+    }
+}
+/**
+ * Incremental POLYVAL state for AES-SIV.
+ * @param key - 16-byte POLYVAL key.
+ * @param expectedLength - Expected message length for table sizing.
+ * Inherits GHASH's segment-padded `update()` behavior: each call is padded
+ * independently to a 16-byte boundary before absorption.
+ * @example
+ * Feeds one block into an incremental POLYVAL state with a fresh hash key.
+ *
+ * ```ts
+ * import { Polyval } from '@noble/ciphers/_polyval.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const mac = new Polyval(key);
+ * mac.update(new Uint8Array(16));
+ * mac.digest();
+ * ```
+ */
+class Polyval extends GHASH {
+    constructor(key, expectedLength) {
+        utils_abytes(key);
+        // RFC 8452 Appendix A converts the POLYVAL key with
+        // `mulX_GHASH(ByteReverse(H))`; copy first because `_toGHASHKey(...)`
+        // mutates in place.
+        const ghKey = _toGHASHKey(utils_copyBytes(key));
+        super(ghKey, expectedLength);
+        utils_clean(ghKey);
+    }
+    update(data) {
+        utils_aexists(this);
+        utils_abytes(data);
+        data = utils_copyBytes(data);
+        const b32 = utils_u32(data);
+        const left = data.length % BLOCK_SIZE;
+        const blocks = Math.floor(data.length / BLOCK_SIZE);
+        for (let i = 0; i < blocks; i++) {
+            // RFC 8452 Appendix A feeds `ByteReverse(X_i)` into GHASH, so POLYVAL
+            // reverses the 32-bit word order in addition to the per-word byte swap.
+            this._updateBlock(swap8IfLE(b32[i * 4 + 3]), swap8IfLE(b32[i * 4 + 2]), swap8IfLE(b32[i * 4 + 1]), swap8IfLE(b32[i * 4 + 0]));
+        }
+        if (left) {
+            ZEROS16.set(data.subarray(blocks * BLOCK_SIZE));
+            this._updateBlock(swap8IfLE(ZEROS32[3]), swap8IfLE(ZEROS32[2]), swap8IfLE(ZEROS32[1]), swap8IfLE(ZEROS32[0]));
+            utils_clean(ZEROS32);
+        }
+        return this;
+    }
+    digestInto(out) {
+        utils_aexists(this);
+        // `digestInto(out)` is the no-allocation fast path, so callers must pass a
+        // 32-bit-aligned buffer before we reinterpret the output prefix with `u32(view)`.
+        utils_aoutput(out, this, true);
+        this.finished = true;
+        // RFC 8452 Appendix A maps POLYVAL output back through `ByteReverse(...)`.
+        // `digestInto()` follows the relaxed `aoutput()` contract, so only out[0..15] may be touched.
+        const view = out.subarray(0, this.outputLen);
+        const { s0, s1, s2, s3 } = this;
+        const o32 = utils_u32(view);
+        o32[0] = s0;
+        o32[1] = s1;
+        o32[2] = s2;
+        o32[3] = s3;
+        utils_swap32IfBE(o32);
+        view.reverse();
+    }
+}
+/**
+ * GHash MAC for AES-GCM.
+ * @param msg - Message bytes to authenticate.
+ * @param key - 16-byte GHASH key.
+ * @returns 16-byte authentication tag.
+ * @example
+ * Authenticates a short message with GHASH and a fresh hash key.
+ *
+ * ```ts
+ * import { ghash } from '@noble/ciphers/_polyval.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * ghash(new Uint8Array(), key);
+ * ```
+ */
+const ghash = 
+/* @__PURE__ */ wrapMacConstructor(16, (key, expectedLength) => new GHASH(key, expectedLength), (msg) => [msg.length]);
+/**
+ * POLYVAL MAC for AES-SIV.
+ * @param msg - Message bytes to authenticate.
+ * @param key - 16-byte POLYVAL key.
+ * @returns 16-byte authentication tag.
+ * @example
+ * Authenticates a short message with POLYVAL and a fresh hash key.
+ *
+ * ```ts
+ * import { polyval } from '@noble/ciphers/_polyval.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * polyval(new Uint8Array(), key);
+ * ```
+ */
+const polyval = 
+/* @__PURE__ */ wrapMacConstructor(16, (key, expectedLength) => new Polyval(key, expectedLength), (msg) => [msg.length]);
+//# sourceMappingURL=_polyval.js.map
+;// CONCATENATED MODULE: ../flux-spec/node_modules/@noble/ciphers/aes.js
+/**
+ * {@link https://en.wikipedia.org/wiki/Advanced_Encryption_Standard | AES}
+ * a.k.a. Advanced Encryption Standard
+ * is a variant of Rijndael block cipher, standardized by NIST in 2001.
+ * We provide the fastest available pure JS implementation.
+ *
+ * `cipher = encrypt(block, key)`
+ *
+ * Data is split into 128-bit blocks.
+ * Encrypted in 10/12/14 rounds (128/192/256 bits). In every round:
+ * 1. **S-box**, table substitution
+ * 2. **Shift rows**, cyclic shift left of all rows of data array
+ * 3. **Mix columns**, multiplying every column by fixed polynomial
+ * 4. **Add round key**, round_key xor i-th column of array
+ *
+ * Check out
+ * {@link https://csrc.nist.gov/files/pubs/fips/197/final/docs/fips-197.pdf | FIPS-197},
+ * {@link https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38G.pdf | NIST 800-38G},
+ * and {@link https://csrc.nist.gov/csrc/media/projects/cryptographic-standards-and-guidelines/documents/aes-development/rijndael-ammended.pdf | original proposal}.
+ * @module
+ */
+
+// prettier-ignore
+
+const aes_BLOCK_SIZE = 16;
+// AES operates on 16-byte blocks, i.e. 4 32-bit words.
+const BLOCK_SIZE32 = 4;
+// Shared zero block (`0^128`) used by GCM's `H = CIPH_K(0^128)` / J0 scratch
+// and by CMAC / SIV helpers; callers take `.slice()` before mutating it.
+const EMPTY_BLOCK = /* @__PURE__ */ new Uint8Array(aes_BLOCK_SIZE);
+// RFC 5297 §2.1 / §2.4: S2V uses `<one> = 0^127 || 1` for the `n = 0` special case.
+const ONE_BLOCK = /* @__PURE__ */ Uint8Array.from([
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+]);
+const aes_POLY = 0x11b; // 1 + x + x**3 + x**4 + x**8
+// Validates plain AES key sizes only; AES-SIV's doubled-key contract is checked elsewhere.
+function validateKeyLength(key) {
+    if (![16, 24, 32].includes(key.length))
+        throw new Error('"aes key" expected Uint8Array of length 16/24/32, got length=' + key.length);
+}
+// TODO: remove multiplication, binary ops only
+// Doubles one GF(2^8) field element; callers are expected to stay in byte range.
+// FIPS 197 upd1 §4.3 equation (4.5): XTIMES(b) left-shifts by one and, when
+// b7=1, reduces by m(x); using POLY=0x11b here yields the same byte result
+// as XORing with {1b} after the shift.
+function aes_mul2(n) {
+    return (n << 1) ^ (aes_POLY & -(n >> 7));
+}
+// Shift-and-add multiplication in GF(2^8); callers are expected to pass byte values.
+// FIPS 197 upd1 §4.3 equation (4.7): general products are XORs of repeated
+// XTIMES() multiples, e.g. {57}•{13} = {57}⊕{ae}⊕{07}.
+function mul(a, b) {
+    let res = 0;
+    for (; b > 0; b >>= 1) {
+        // Usual shift-and-add step in GF(2^8), not a scalar-multiplication ladder.
+        res ^= a & -(b & 1); // if (b&1) res ^=a (but const-time).
+        a = aes_mul2(a); // a = 2*a
+    }
+    return res;
+}
+/**
+ * Increments a counter block with wrap around.
+ * AES call sites here currently use the big-endian branch, but the helper supports both layouts.
+ * NIST SP 800-38A Appendix B.1 and SP 800-38D §6.2 increment the
+ * least-significant/rightmost bits.
+ * `isLE=false` matches that standard counter-block layout, while `isLE=true`
+ * is a generic extension for non-AES callers.
+ * The implementation keeps a 32-bit bitwise carry path, so `carry` is capped at `0xffffff00`;
+ * larger values throw instead of silently overflowing before the next-byte propagation step.
+ */
+// Keep the helper explicitly typed so `--isolatedDeclarations` can expose it
+// through the test-only `__TESTS` export without inference errors.
+const incBytes = (data, isLE, carry = 1) => {
+    // Keep `carry + byte <= 0xffffffff` so the `| 0` / `>>> 8` path below
+    // never truncates a real carry bit.
+    if (!Number.isSafeInteger(carry) || carry > 0xffffff00)
+        throw new Error('incBytes: wrong carry ' + carry);
+    utils_abytes(data);
+    for (let i = 0; i < data.length; i++) {
+        const pos = !isLE ? data.length - 1 - i : i;
+        carry = (carry + (data[pos] & 0xff)) | 0;
+        data[pos] = carry & 0xff;
+        carry >>>= 8;
+    }
+};
+// AES S-box is generated using finite field inversion,
+// an affine transform, and xor of a constant 0x63.
+const sbox = /* @__PURE__ */ (() => {
+    const t = new Uint8Array(256);
+    // Repeated multiplication by {03} walks all 255 nonzero field elements
+    // once, so t[255 - i] is the multiplicative inverse of t[i] for the
+    // affine step.
+    for (let i = 0, x = 1; i < 256; i++, x ^= aes_mul2(x))
+        t[i] = x;
+    const box = new Uint8Array(256);
+    // FIPS 197 upd1 §5.1.1: SBOX({00}) = {63} because the inverse step leaves
+    // {00} at {00}, then the affine transform xors in c = {63}.
+    box[0] = 0x63;
+    for (let i = 0; i < 255; i++) {
+        let x = t[255 - i];
+        x |= x << 8;
+        box[t[i]] = (x ^ (x >> 4) ^ (x >> 5) ^ (x >> 6) ^ (x >> 7) ^ 0x63) & 0xff;
+    }
+    utils_clean(t);
+    return box;
+})();
+// FIPS 197 upd1 §5.3.2: INVSBOX() is derived from SBOX() by swapping input
+// and output roles (Table 6).
+// `indexOf` is only used once at module init, so the quadratic setup cost stays off hot paths.
+const invSbox = /* @__PURE__ */ sbox.map((_, j) => sbox.indexOf(j));
+// FIPS 197 upd1 §5.2: ROTWORD([a0,a1,a2,a3]) = [a1,a2,a3,a0]; with this LE
+// word packing that is a right rotate by 8 bits.
+const rotr32_8 = (n) => (n << 24) | (n >>> 8);
+// LE T-table helper: rotates one precomputed word by one byte so T1/T2/T3
+// reuse T0's substitution/mix result in the other byte lanes.
+const rotl32_8 = (n) => (n << 8) | (n >>> 24);
+// T-table is optimization suggested in 5.2 of original proposal (missed from FIPS-197). Changes:
+// - LE instead of BE
+// - bigger tables: T0 and T1 are merged into T01 table and T2 & T3 into T23;
+//   so index is u16, instead of u8. This speeds up things, unexpectedly
+function genTtable(sbox, fn) {
+    if (sbox.length !== 256)
+        throw new Error('Wrong sbox length');
+    const T0 = new Uint32Array(256).map((_, j) => fn(sbox[j]));
+    const T1 = T0.map(rotl32_8);
+    const T2 = T1.map(rotl32_8);
+    const T3 = T2.map(rotl32_8);
+    // Pre-xor adjacent lanes so apply0123/applySbox can fetch two substituted
+    // byte lanes per lookup in the LE round layout.
+    const T01 = new Uint32Array(256 * 256);
+    const T23 = new Uint32Array(256 * 256);
+    const sbox2 = new Uint16Array(256 * 256);
+    for (let i = 0; i < 256; i++) {
+        for (let j = 0; j < 256; j++) {
+            const idx = i * 256 + j;
+            T01[idx] = T0[i] ^ T1[j];
+            T23[idx] = T2[i] ^ T3[j];
+            sbox2[idx] = (sbox[i] << 8) | sbox[j];
+        }
+    }
+    return { sbox, sbox2, T0, T1, T2, T3, T01, T23 };
+}
+// Forward round precompute: the packed word stores the MIXCOLUMNS row
+// [{02},{01},{01},{03}] in LE byte-lane order, and the returned `sbox2`
+// is also reused by key expansion and the final round.
+const tableEncoding = /* @__PURE__ */ genTtable(sbox, (s) => (mul(s, 3) << 24) | (s << 16) | (s << 8) | mul(s, 2));
+// Inverse round precompute: the packed word stores the INVMIXCOLUMNS row
+// [{0e},{09},{0d},{0b}] in LE byte-lane order, and the tables are reused
+// by decrypt() and expandKeyDecLE().
+const tableDecoding = /* @__PURE__ */ genTtable(invSbox, (s) => (mul(s, 11) << 24) | (mul(s, 13) << 16) | (mul(s, 9) << 8) | mul(s, 14));
+// FIPS 197 upd1 §5.2 Table 5: left-most bytes of Rcon[j] = x^(j-1), generated by repeated XTIMES().
+const xPowers = /* @__PURE__ */ (() => {
+    const p = new Uint8Array(16);
+    for (let i = 0, x = 1; i < 16; i++, x = aes_mul2(x))
+        p[i] = x;
+    return p;
+})();
+/** Forward AES key expansion used across ECB/CBC/CTR/GCM/CMAC/KW-style paths. */
+function expandKeyLE(key) {
+    utils_abytes(key);
+    const len = key.length;
+    validateKeyLength(key);
+    const { sbox2 } = tableEncoding;
+    const toClean = [];
+    // Copy on BE or misaligned inputs so the LE word normalization below never
+    // mutates caller key bytes in place.
+    if (!utils_isLE || !isAligned32(key))
+        toClean.push((key = utils_copyBytes(key)));
+    const k32 = utils_swap32IfBE(utils_u32(key));
+    const Nk = k32.length;
+    // `applySbox` normally reads one byte lane from each argument; repeating
+    // `n` across all four lanes turns it into SUBWORD(n).
+    const subByte = (n) => applySbox(sbox2, n, n, n, n);
+    // AES key sizes are 16/24/32 bytes, so len + 28 yields the 44/52/60
+    // schedule words from FIPS 197 §5.2 / Table 3.
+    const xk = new Uint32Array(len + 28); // expanded key
+    xk.set(k32);
+    // 4.3.1 Key expansion
+    for (let i = Nk; i < xk.length; i++) {
+        let t = xk[i - 1];
+        if (i % Nk === 0)
+            t = subByte(rotr32_8(t)) ^ xPowers[i / Nk - 1];
+        else if (Nk > 6 && i % Nk === 4)
+            t = subByte(t);
+        xk[i] = xk[i - Nk] ^ t;
+    }
+    utils_clean(...toClean);
+    return xk;
+}
+function expandKeyDecLE(key) {
+    const encKey = expandKeyLE(key);
+    const xk = encKey.slice();
+    const Nk = encKey.length;
+    const { sbox2 } = tableEncoding;
+    const { T0, T1, T2, T3 } = tableDecoding;
+    // Local decrypt() walks round keys forward from xk[0], so reverse the
+    // encryption round-key blocks first before applying the equivalent-inverse
+    // middle-round transform.
+    for (let i = 0; i < Nk; i += 4) {
+        for (let j = 0; j < 4; j++)
+            xk[i + j] = encKey[Nk - i - 4 + j];
+    }
+    utils_clean(encKey);
+    // Apply InvMixColumn to the reversed round keys using the same LE sbox2
+    // packing as the forward path.
+    // apply InvMixColumn except first & last round
+    for (let i = 4; i < Nk - 4; i++) {
+        const x = xk[i];
+        const w = applySbox(sbox2, x, x, x, x);
+        xk[i] = T0[w & 0xff] ^ T1[(w >>> 8) & 0xff] ^ T2[(w >>> 16) & 0xff] ^ T3[w >>> 24];
+    }
+    return xk;
+}
+// Apply tables
+function apply0123(T01, T23, s0, s1, s2, s3) {
+    // `T01` takes the low byte lane from `s0` plus the next lane from `s1`;
+    // `T23` does the same for `s2`/`s3`.
+    // Equivalent to `T0[s0&0xff] ^ T1[(s1>>>8)&0xff] ^ T2[(s2>>>16)&0xff] ^
+    // T3[s3>>>24]`, but with two merged-table fetches.
+    return (T01[((s0 << 8) & 0xff00) | ((s1 >>> 8) & 0xff)] ^
+        T23[((s2 >>> 8) & 0xff00) | ((s3 >>> 24) & 0xff)]);
+}
+function applySbox(sbox2, s0, s1, s2, s3) {
+    // `sbox2` packs two substituted byte lanes at a time in the same LE
+    // layout used by the round code.
+    // Equivalent to `SBOX(byte0(s0)) | SBOX(byte1(s1))<<8 |
+    // SBOX(byte2(s2))<<16 | SBOX(byte3(s3))<<24`.
+    return (sbox2[(s0 & 0xff) | (s1 & 0xff00)] |
+        (sbox2[((s2 >>> 16) & 0xff) | ((s3 >>> 16) & 0xff00)] << 16));
+}
+function encrypt(xk, s0, s1, s2, s3) {
+    const { sbox2, T01, T23 } = tableEncoding;
+    let k = 0;
+    ((s0 ^= xk[k++]), (s1 ^= xk[k++]), (s2 ^= xk[k++]), (s3 ^= xk[k++]));
+    // `xk` has Nr+1 round-key blocks, so after the initial AddRoundKey and the
+    // final S-box-only round there are Nr-1 full table/MixColumns rounds left.
+    const rounds = xk.length / 4 - 2;
+    for (let i = 0; i < rounds; i++) {
+        const t0 = xk[k++] ^ apply0123(T01, T23, s0, s1, s2, s3);
+        const t1 = xk[k++] ^ apply0123(T01, T23, s1, s2, s3, s0);
+        const t2 = xk[k++] ^ apply0123(T01, T23, s2, s3, s0, s1);
+        const t3 = xk[k++] ^ apply0123(T01, T23, s3, s0, s1, s2);
+        ((s0 = t0), (s1 = t1), (s2 = t2), (s3 = t3));
+    }
+    // last round (without mixcolumns, so using SBOX2 table)
+    const t0 = xk[k++] ^ applySbox(sbox2, s0, s1, s2, s3);
+    const t1 = xk[k++] ^ applySbox(sbox2, s1, s2, s3, s0);
+    const t2 = xk[k++] ^ applySbox(sbox2, s2, s3, s0, s1);
+    const t3 = xk[k++] ^ applySbox(sbox2, s3, s0, s1, s2);
+    return { s0: t0, s1: t1, s2: t2, s3: t3 };
+}
+// Can't be merged with encrypt: arg positions for apply0123 / applySbox are different
+function decrypt(xk, s0, s1, s2, s3) {
+    const { sbox2, T01, T23 } = tableDecoding;
+    let k = 0;
+    ((s0 ^= xk[k++]), (s1 ^= xk[k++]), (s2 ^= xk[k++]), (s3 ^= xk[k++]));
+    // With `expandKeyDecLE()` the round keys are already reversed and middle
+    // rounds are InvMixColumns-adjusted, so this loop follows the equivalent
+    // inverse cipher order directly.
+    const rounds = xk.length / 4 - 2;
+    for (let i = 0; i < rounds; i++) {
+        const t0 = xk[k++] ^ apply0123(T01, T23, s0, s3, s2, s1);
+        const t1 = xk[k++] ^ apply0123(T01, T23, s1, s0, s3, s2);
+        const t2 = xk[k++] ^ apply0123(T01, T23, s2, s1, s0, s3);
+        const t3 = xk[k++] ^ apply0123(T01, T23, s3, s2, s1, s0);
+        ((s0 = t0), (s1 = t1), (s2 = t2), (s3 = t3));
+    }
+    // Final equivalent-inverse round omits InvMixColumns, so use inverse
+    // S-box lanes in InvShiftRows order.
+    const t0 = xk[k++] ^ applySbox(sbox2, s0, s3, s2, s1);
+    const t1 = xk[k++] ^ applySbox(sbox2, s1, s0, s3, s2);
+    const t2 = xk[k++] ^ applySbox(sbox2, s2, s1, s0, s3);
+    const t3 = xk[k++] ^ applySbox(sbox2, s3, s2, s1, s0);
+    return { s0: t0, s1: t1, s2: t2, s3: t3 };
+}
+function ctrCounter(xk, nonce, src, dst) {
+    utils_abytes(nonce, aes_BLOCK_SIZE, 'nonce');
+    utils_abytes(src);
+    const srcLen = src.length;
+    dst = getOutput(srcLen, dst);
+    complexOverlapBytes(src, dst);
+    // Internal helper: mutate `nonce` in place as the live counter block so
+    // each encrypted block uses the next CTR value.
+    const ctr = nonce;
+    const c32 = utils_u32(ctr);
+    const src32 = utils_u32(src);
+    const dst32 = utils_u32(dst);
+    // Fill block (empty, ctr=0)
+    let { s0, s1, s2, s3 } = encrypt(xk, utils_swap8IfBE(c32[0]), utils_swap8IfBE(c32[1]), utils_swap8IfBE(c32[2]), utils_swap8IfBE(c32[3]));
+    // process blocks
+    for (let i = 0; i + 4 <= src32.length; i += 4) {
+        dst32[i + 0] = src32[i + 0] ^ utils_swap8IfBE(s0);
+        dst32[i + 1] = src32[i + 1] ^ utils_swap8IfBE(s1);
+        dst32[i + 2] = src32[i + 2] ^ utils_swap8IfBE(s2);
+        dst32[i + 3] = src32[i + 3] ^ utils_swap8IfBE(s3);
+        incBytes(ctr, false, 1); // Full 128 bit counter with wrap around
+        ({ s0, s1, s2, s3 } = encrypt(xk, utils_swap8IfBE(c32[0]), utils_swap8IfBE(c32[1]), utils_swap8IfBE(c32[2]), utils_swap8IfBE(c32[3])));
+    }
+    // NIST SP 800-38A CTR mode uses the leading `u` bits of the next output
+    // block for the final short block.
+    // It's possible to handle > u32 fast, but is it worth it?
+    const start = aes_BLOCK_SIZE * Math.floor(src32.length / BLOCK_SIZE32);
+    if (start < srcLen) {
+        const b32 = new Uint32Array([s0, s1, s2, s3]);
+        utils_swap32IfBE(b32);
+        const buf = u8(b32);
+        for (let i = start, pos = 0; i < srcLen; i++, pos++)
+            dst[i] = src[i] ^ buf[pos];
+        utils_clean(b32);
+    }
+    // Unsafe mutable-counter API only advances whole blocks. Callers that want to
+    // resume after consuming part of this block must re-run from the same counter
+    // with left-padding and strip the already-consumed prefix themselves.
+    return dst;
+}
+// AES CTR with overflowing 32 bit counter
+// It's possible to do 32le significantly simpler (and probably faster) by using u32.
+// But, we need both, and perf bottleneck is in ghash anyway.
+// Unsafe 32-bit CTR helper: mutates `nonce` in place, expects aligned `src`/`dst`,
+// and uses `isLE` to choose which 32-bit counter word is incremented.
+function ctr32(xk, isLE, nonce, src, dst) {
+    utils_abytes(nonce, aes_BLOCK_SIZE, 'nonce');
+    utils_abytes(src);
+    dst = getOutput(src.length, dst);
+    const ctr = nonce; // write new value to nonce, so it can be re-used
+    const c32 = utils_u32(ctr);
+    const view = utils_createView(ctr);
+    const src32 = utils_u32(src);
+    const dst32 = utils_u32(dst);
+    // NIST SP 800-38D GCTR increments the rightmost 32 bits of J0, while
+    // RFC 8452 AES-GCM-SIV increments the first 32 bits as a little-endian u32.
+    const ctrPos = isLE ? 0 : 12;
+    const srcLen = src.length;
+    // Fill block (empty, ctr=0)
+    let ctrNum = view.getUint32(ctrPos, isLE); // read current counter value
+    let { s0, s1, s2, s3 } = encrypt(xk, utils_swap8IfBE(c32[0]), utils_swap8IfBE(c32[1]), utils_swap8IfBE(c32[2]), utils_swap8IfBE(c32[3]));
+    // process blocks
+    for (let i = 0; i + 4 <= src32.length; i += 4) {
+        dst32[i + 0] = src32[i + 0] ^ utils_swap8IfBE(s0);
+        dst32[i + 1] = src32[i + 1] ^ utils_swap8IfBE(s1);
+        dst32[i + 2] = src32[i + 2] ^ utils_swap8IfBE(s2);
+        dst32[i + 3] = src32[i + 3] ^ utils_swap8IfBE(s3);
+        ctrNum = (ctrNum + 1) >>> 0; // u32 wrap
+        view.setUint32(ctrPos, ctrNum, isLE);
+        ({ s0, s1, s2, s3 } = encrypt(xk, utils_swap8IfBE(c32[0]), utils_swap8IfBE(c32[1]), utils_swap8IfBE(c32[2]), utils_swap8IfBE(c32[3])));
+    }
+    // leftovers (less than a block)
+    const start = aes_BLOCK_SIZE * Math.floor(src32.length / BLOCK_SIZE32);
+    if (start < srcLen) {
+        const b32 = new Uint32Array([s0, s1, s2, s3]);
+        utils_swap32IfBE(b32);
+        const buf = u8(b32);
+        for (let i = start, pos = 0; i < srcLen; i++, pos++)
+            dst[i] = src[i] ^ buf[pos];
+        utils_clean(b32);
+    }
+    // Same unsafe contract as ctrCounter(): only full blocks advance the stored
+    // mutable counter state; partial-block continuation is caller-managed.
+    return dst;
+}
+/**
+ * **CTR** (Counter Mode): turns a block cipher into a stream cipher using a
+ * full 16-byte counter block.
+ * Efficient and parallelizable. Requires a unique nonce per encryption. Unauthenticated: needs MAC.
+ * @param key - AES key bytes.
+ * @param nonce - 16-byte counter block, incremented as a full AES block.
+ * @returns Cipher instance with `encrypt()` and `decrypt()`.
+ * @example
+ * Encrypts a short payload with a fresh AES key and counter block.
+ *
+ * ```ts
+ * import { ctr } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const nonce = randomBytes(16);
+ * const cipher = ctr(key, nonce);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const ctr = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 16 }, function aesctr(key, nonce) {
+    function processCtr(buf, dst) {
+        utils_abytes(buf);
+        if (dst !== undefined) {
+            utils_abytes(dst);
+            // Optional output buffers must stay 4-byte aligned because
+            // ctrCounter() reinterprets them as Uint32Array words.
+            if (!isAligned32(dst))
+                throw new Error('unaligned destination');
+        }
+        const xk = expandKeyLE(key);
+        // Public CTR keeps caller nonce bytes immutable even though ctrCounter()
+        // advances the live 16-byte counter block in place.
+        const n = utils_copyBytes(nonce); // align + avoid changing
+        const toClean = [xk, n];
+        if (!isAligned32(buf))
+            toClean.push((buf = utils_copyBytes(buf)));
+        const out = ctrCounter(xk, n, buf, dst);
+        utils_clean(...toClean);
+        return out;
+    }
+    return {
+        encrypt: (plaintext, dst) => processCtr(plaintext, dst),
+        decrypt: (ciphertext, dst) => processCtr(ciphertext, dst),
+    };
+});
+function validateBlockDecrypt(data) {
+    utils_abytes(data);
+    // ECB/CBC decryption always consumes whole ciphertext blocks; PKCS#7/CMS
+    // padding, when enabled, is removed only after decrypting the final block.
+    if (data.length % aes_BLOCK_SIZE !== 0) {
+        throw new Error('aes-(cbc/ecb).decrypt ciphertext should consist of blocks with size ' + aes_BLOCK_SIZE);
+    }
+}
+// ECB/CBC core modes operate on whole blocks; `pkcs5` enables the library's
+// PKCS#7/CMS-compatible final-block padding convenience before encryption.
+function validateBlockEncrypt(plaintext, pkcs5, dst) {
+    utils_abytes(plaintext);
+    let outLen = plaintext.length;
+    const remaining = outLen % aes_BLOCK_SIZE;
+    if (!pkcs5 && remaining !== 0)
+        throw new Error('aec/(cbc-ecb): unpadded plaintext with disabled padding');
+    if (pkcs5) {
+        let left = aes_BLOCK_SIZE - remaining;
+        // RFC 5652 pads even already-aligned inputs, so a full extra block is
+        // appended when the plaintext length is already a multiple of 16 bytes.
+        if (!left)
+            left = aes_BLOCK_SIZE; // if no bytes left, create empty padding block
+        outLen = outLen + left;
+    }
+    dst = getOutput(outLen, dst);
+    complexOverlapBytes(plaintext, dst);
+    // Copy on BE or misaligned inputs so u32()/swap32IfBE() normalization never
+    // mutates caller plaintext bytes in place before ECB/CBC processing.
+    if (!utils_isLE || !isAligned32(plaintext))
+        plaintext = utils_copyBytes(plaintext);
+    const b = utils_u32(plaintext);
+    utils_swap32IfBE(b);
+    const o = utils_u32(dst);
+    return { b, o, out: dst };
+}
+// `pkcs5` is the historical option name; for AES's 16-byte block this is the
+// generic PKCS#7/CMS-style block-padding rule on decrypt.
+function validatePKCS(data, pkcs5) {
+    if (!pkcs5)
+        return data;
+    const len = data.length;
+    // RFC 5652 pads even empty / already-aligned inputs, so a valid padded
+    // ECB/CBC ciphertext is never empty when PKCS#7/CMS unpadding is enabled.
+    // AES-CBC/ECB ciphertext should be full blocks before unpadding
+    if (len === 0)
+        throw new Error('aes/pkcs7: empty ciphertext not allowed');
+    const lastByte = data[len - 1];
+    let valid = 1;
+    valid &= ((lastByte - 1) >>> 31) ^ 1; // pad >= 1
+    valid &= ((16 - lastByte) >>> 31) ^ 1; // pad <= 16
+    // Check exactly 16 tail bytes in constant-shape loop
+    // For i < pad: byte must equal pad
+    // For i >= pad: ignore byte
+    for (let i = 0; i < 16; i++) {
+        // const b = data[len - 1 - i];
+        const shouldCheck = (i - lastByte) >>> 31; // 1 if i < pad else 0
+        const eq = (data[len - 1 - i] ^ lastByte) === 0 ? 1 : 0; // 1 if equal
+        valid &= eq | (shouldCheck ^ 1); // pass if equal OR not checked
+    }
+    // if (invalidLen) throw new Error('aes/pkcs7: ciphertext length must be multiple of 16');
+    if (!valid)
+        throw new Error('aes/pkcs7: wrong padding');
+    return data.subarray(0, len - lastByte);
+}
+// ECB/CBC callers only pass the final short block here, so `left.length` is
+// 0..15 and the helper always emits exactly one padded 16-byte block.
+function padPCKS(left) {
+    const tmp = new Uint8Array(16);
+    const tmp32 = utils_u32(tmp);
+    tmp.set(left);
+    const paddingByte = aes_BLOCK_SIZE - left.length;
+    // RFC 5652 §6.3 fills the whole suffix with the padding length byte:
+    // e.g. `aa 0f..0f` for a 1-byte tail, or `10..10` for a full extra block.
+    for (let i = aes_BLOCK_SIZE - paddingByte; i < aes_BLOCK_SIZE; i++)
+        tmp[i] = paddingByte;
+    return tmp32;
+}
+/**
+ * **ECB** (Electronic Codebook): Deterministic encryption; identical plaintext blocks yield
+ * identical ciphertexts. Not secure due to pattern leakage.
+ * See {@link https://words.filippo.io/the-ecb-penguin/ | the AES Penguin}.
+ * @param key - AES key bytes.
+ * @param opts - Padding options. See {@link BlockOpts}.
+ * @returns Cipher instance with `encrypt()` and `decrypt()`.
+ * @example
+ * Shows the basic ECB encrypt call shape with a fresh key; avoid ECB in new designs.
+ *
+ * ```ts
+ * import { ecb } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const cipher = ecb(key);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const ecb = /* @__PURE__ */ wrapCipher({ blockSize: 16 }, function aesecb(key, opts = {}) {
+    const pkcs5 = !opts.disablePadding;
+    return {
+        encrypt(plaintext, dst) {
+            const { b, o, out: _out } = validateBlockEncrypt(plaintext, pkcs5, dst);
+            const xk = expandKeyLE(key);
+            let i = 0;
+            for (; i + 4 <= b.length;) {
+                const { s0, s1, s2, s3 } = encrypt(xk, b[i + 0], b[i + 1], b[i + 2], b[i + 3]);
+                ((o[i++] = s0), (o[i++] = s1), (o[i++] = s2), (o[i++] = s3));
+            }
+            if (pkcs5) {
+                const tmp32 = padPCKS(plaintext.subarray(i * 4));
+                utils_swap32IfBE(tmp32);
+                const { s0, s1, s2, s3 } = encrypt(xk, tmp32[0], tmp32[1], tmp32[2], tmp32[3]);
+                ((o[i++] = s0), (o[i++] = s1), (o[i++] = s2), (o[i++] = s3));
+            }
+            utils_swap32IfBE(o);
+            utils_clean(xk);
+            return _out;
+        },
+        decrypt(ciphertext, dst) {
+            validateBlockDecrypt(ciphertext);
+            const xk = expandKeyDecLE(key);
+            dst = getOutput(ciphertext.length, dst);
+            const toClean = [xk];
+            complexOverlapBytes(ciphertext, dst);
+            // Copy on BE or misaligned ciphertext so u32()/swap32IfBE()
+            // normalization never mutates caller bytes in place before decrypt().
+            if (!utils_isLE || !isAligned32(ciphertext))
+                toClean.push((ciphertext = utils_copyBytes(ciphertext)));
+            const b = utils_u32(ciphertext);
+            const o = utils_u32(dst);
+            utils_swap32IfBE(b);
+            for (let i = 0; i + 4 <= b.length;) {
+                const { s0, s1, s2, s3 } = decrypt(xk, b[i + 0], b[i + 1], b[i + 2], b[i + 3]);
+                ((o[i++] = s0), (o[i++] = s1), (o[i++] = s2), (o[i++] = s3));
+            }
+            utils_swap32IfBE(o);
+            utils_clean(...toClean);
+            return validatePKCS(dst, pkcs5);
+        },
+    };
+});
+/**
+ * **CBC** (Cipher Block Chaining): Each plaintext block is XORed with the
+ * previous block of ciphertext before encryption.
+ * Hard to use: requires proper padding and an unpredictable IV. Unauthenticated: needs MAC.
+ * @param key - AES key bytes.
+ * @param iv - 16-byte unpredictable initialization vector.
+ * @param opts - Padding options. See {@link BlockOpts}.
+ * @returns Cipher instance with `encrypt()` and `decrypt()`.
+ * @example
+ * Encrypts a padded message with a fresh key and 16-byte IV.
+ *
+ * ```ts
+ * import { cbc } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const iv = randomBytes(16);
+ * const cipher = cbc(key, iv);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const cbc = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 16 }, function aescbc(key, iv, opts = {}) {
+    const pkcs5 = !opts.disablePadding;
+    return {
+        encrypt(plaintext, dst) {
+            const xk = expandKeyLE(key);
+            const { b, o, out: _out } = validateBlockEncrypt(plaintext, pkcs5, dst);
+            let _iv = iv;
+            const toClean = [xk];
+            // Copy on BE or misaligned inputs so IV normalization and the mutable
+            // local chaining state never write back into caller IV bytes.
+            if (!utils_isLE || !isAligned32(_iv))
+                toClean.push((_iv = utils_copyBytes(_iv)));
+            const n32 = utils_u32(_iv);
+            utils_swap32IfBE(n32);
+            // prettier-ignore
+            let s0 = n32[0], s1 = n32[1], s2 = n32[2], s3 = n32[3];
+            let i = 0;
+            for (; i + 4 <= b.length;) {
+                ((s0 ^= b[i + 0]), (s1 ^= b[i + 1]), (s2 ^= b[i + 2]), (s3 ^= b[i + 3]));
+                ({ s0, s1, s2, s3 } = encrypt(xk, s0, s1, s2, s3));
+                ((o[i++] = s0), (o[i++] = s1), (o[i++] = s2), (o[i++] = s3));
+            }
+            if (pkcs5) {
+                const tmp32 = padPCKS(plaintext.subarray(i * 4));
+                utils_swap32IfBE(tmp32);
+                ((s0 ^= tmp32[0]), (s1 ^= tmp32[1]), (s2 ^= tmp32[2]), (s3 ^= tmp32[3]));
+                ({ s0, s1, s2, s3 } = encrypt(xk, s0, s1, s2, s3));
+                ((o[i++] = s0), (o[i++] = s1), (o[i++] = s2), (o[i++] = s3));
+            }
+            utils_swap32IfBE(o);
+            utils_clean(...toClean);
+            return _out;
+        },
+        decrypt(ciphertext, dst) {
+            validateBlockDecrypt(ciphertext);
+            const xk = expandKeyDecLE(key);
+            let _iv = iv;
+            const toClean = [xk];
+            // Copy on BE or misaligned inputs so IV normalization and the mutable
+            // local chaining state never write back into caller IV bytes.
+            if (!utils_isLE || !isAligned32(_iv))
+                toClean.push((_iv = utils_copyBytes(_iv)));
+            const n32 = utils_u32(_iv);
+            utils_swap32IfBE(n32);
+            dst = getOutput(ciphertext.length, dst);
+            complexOverlapBytes(ciphertext, dst);
+            // Copy on BE or misaligned ciphertext so u32()/swap32IfBE()
+            // normalization never mutates caller bytes in place before decrypt().
+            if (!utils_isLE || !isAligned32(ciphertext))
+                toClean.push((ciphertext = utils_copyBytes(ciphertext)));
+            const b = utils_u32(ciphertext);
+            const o = utils_u32(dst);
+            utils_swap32IfBE(b);
+            // prettier-ignore
+            let s0 = n32[0], s1 = n32[1], s2 = n32[2], s3 = n32[3];
+            for (let i = 0; i + 4 <= b.length;) {
+                // prettier-ignore
+                const ps0 = s0, ps1 = s1, ps2 = s2, ps3 = s3;
+                ((s0 = b[i + 0]), (s1 = b[i + 1]), (s2 = b[i + 2]), (s3 = b[i + 3]));
+                const { s0: o0, s1: o1, s2: o2, s3: o3 } = decrypt(xk, s0, s1, s2, s3);
+                ((o[i++] = o0 ^ ps0), (o[i++] = o1 ^ ps1), (o[i++] = o2 ^ ps2), (o[i++] = o3 ^ ps3));
+            }
+            utils_swap32IfBE(o);
+            utils_clean(...toClean);
+            return validatePKCS(dst, pkcs5);
+        },
+    };
+});
+/**
+ * CFB (CFB-128): Cipher Feedback Mode with 128-bit segments. The input for the
+ * block cipher is the previous cipher output.
+ * Unauthenticated: needs MAC.
+ * @param key - AES key bytes.
+ * @param iv - 16-byte unpredictable initialization vector.
+ * @returns Cipher instance with `encrypt()` and `decrypt()`.
+ * @example
+ * Encrypts a short message with feedback mode and a fresh key/IV pair.
+ *
+ * ```ts
+ * import { cfb } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const iv = randomBytes(16);
+ * const cipher = cfb(key, iv);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const cfb = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 16 }, function aescfb(key, iv) {
+    function processCfb(src, isEncrypt, dst) {
+        utils_abytes(src);
+        const srcLen = src.length;
+        dst = getOutput(srcLen, dst);
+        // CFB feeds back previous ciphertext, so overlapping src/dst could
+        // overwrite bytes that are still needed as the next feedback block.
+        if (overlapBytes(src, dst))
+            throw new Error('overlapping src and dst not supported.');
+        const xk = expandKeyLE(key);
+        let _iv = iv;
+        const toClean = [xk];
+        // Copy on BE or misaligned inputs so u32()/swap32IfBE() normalization
+        // never mutates caller IV/src bytes in place before CFB processing.
+        if (!utils_isLE || !isAligned32(_iv))
+            toClean.push((_iv = utils_copyBytes(_iv)));
+        if (!utils_isLE || !isAligned32(src))
+            toClean.push((src = utils_copyBytes(src)));
+        const src32 = utils_u32(src);
+        const dst32 = utils_u32(dst);
+        // NIST SP 800-38A §6.3 feeds back the previous ciphertext segment in
+        // both directions: encrypt reuses freshly written dst words, decrypt
+        // reuses the source ciphertext words.
+        const next32 = isEncrypt ? dst32 : src32;
+        const n32 = utils_u32(_iv);
+        utils_swap32IfBE(src32);
+        utils_swap32IfBE(n32);
+        // prettier-ignore
+        let s0 = n32[0], s1 = n32[1], s2 = n32[2], s3 = n32[3];
+        for (let i = 0; i + 4 <= src32.length;) {
+            const { s0: e0, s1: e1, s2: e2, s3: e3 } = encrypt(xk, s0, s1, s2, s3);
+            dst32[i + 0] = src32[i + 0] ^ e0;
+            dst32[i + 1] = src32[i + 1] ^ e1;
+            dst32[i + 2] = src32[i + 2] ^ e2;
+            dst32[i + 3] = src32[i + 3] ^ e3;
+            ((s0 = next32[i++]), (s1 = next32[i++]), (s2 = next32[i++]), (s3 = next32[i++]));
+        }
+        // leftovers (less than block)
+        const start = aes_BLOCK_SIZE * Math.floor(src32.length / BLOCK_SIZE32);
+        if (start < srcLen) {
+            // Byte-oriented API: for a final short tail, reuse the next CFB-128
+            // output block and XOR only the needed prefix. RFC 3826 §3.1.3 /
+            // §3.1.4 describes the same no-padding rule at bit granularity for a
+            // final r<=128 segment.
+            ({ s0, s1, s2, s3 } = encrypt(xk, s0, s1, s2, s3));
+            const tmp = new Uint32Array([s0, s1, s2, s3]);
+            utils_swap32IfBE(tmp);
+            const buf = u8(tmp);
+            for (let i = start, pos = 0; i < srcLen; i++, pos++)
+                dst[i] = src[i] ^ buf[pos];
+            utils_clean(buf);
+        }
+        utils_swap32IfBE(dst32);
+        utils_clean(...toClean);
+        return dst;
+    }
+    return {
+        encrypt: (plaintext, dst) => processCfb(plaintext, true, dst),
+        decrypt: (ciphertext, dst) => processCfb(ciphertext, false, dst),
+    };
+});
+// TODO: merge with chacha, however gcm has bitLen while chacha has byteLen
+// `data` is the payload covered by the polynomial MAC: ciphertext for GCM,
+// plaintext for GCM-SIV. Keep AAD/data/length as separate updates because
+// GHASH/POLYVAL pad each call to block boundaries, so the chunks must match the
+// spec-defined segments instead of arbitrary concatenation boundaries.
+function computeTag(fn, isLE, key, data, AAD) {
+    const aadLength = AAD ? AAD.length : 0;
+    const h = fn.create(key, data.length + aadLength);
+    if (AAD)
+        h.update(AAD);
+    // u64Lengths() takes (dataBits, aadBits) but still serializes the final
+    // block as len(AAD) || len(data), matching both GCM and GCM-SIV.
+    const num = u64Lengths(8 * data.length, 8 * aadLength, isLE);
+    h.update(data);
+    h.update(num);
+    const res = h.digest();
+    utils_clean(num);
+    return res;
+}
+/**
+ * **GCM** (Galois/Counter Mode): Combines CTR mode with polynomial MAC. Efficient and widely used.
+ * Not perfect:
+ * a) conservative key wear-out is `2**32` (4B) msgs.
+ * b) key wear-out under random nonces is even smaller: `2**23` (8M) messages for `2**-50` chance.
+ * c) MAC can be forged: see Poly1305 documentation.
+ * @param key - AES key bytes.
+ * @param nonce - Nonce bytes (12 recommended, minimum 8; other lengths use GHASH J0 derivation).
+ * @param AAD - Additional authenticated data.
+ * @returns AEAD cipher instance with a fixed 16-byte tag.
+ * @example
+ * Encrypts and authenticates plaintext with a fresh key and 12-byte nonce.
+ *
+ * ```ts
+ * import { gcm } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const nonce = randomBytes(12);
+ * const cipher = gcm(key, nonce);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const gcm = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 12, tagLength: 16, varSizeNonce: true }, function aesgcm(key, nonce, AAD) {
+    // SP 800-38D lets implementations narrow supported IV lengths.
+    // This wrapper intentionally requires at least 8 bytes; OpenSSL accepts shorter IVs too.
+    // 12-byte nonces take the fast path; other allowed lengths use GHASH to derive J0.
+    if (nonce.length < 8)
+        throw new Error('aes/gcm: invalid nonce length');
+    const tagLength = 16;
+    function _computeTag(authKey, tagMask, data) {
+        const tag = computeTag(ghash, false, authKey, data, AAD);
+        for (let i = 0; i < tagMask.length; i++)
+            tag[i] ^= tagMask[i];
+        return tag;
+    }
+    function deriveKeys() {
+        const xk = expandKeyLE(key);
+        const authKey = EMPTY_BLOCK.slice();
+        const counter = EMPTY_BLOCK.slice();
+        ctr32(xk, false, counter, counter, authKey);
+        // NIST 800-38d, page 15: different behavior for 96-bit and non-96-bit nonces
+        if (nonce.length === 12) {
+            counter.set(nonce);
+        }
+        else {
+            const nonceLen = EMPTY_BLOCK.slice();
+            const view = utils_createView(nonceLen);
+            view.setBigUint64(8, BigInt(nonce.length * 8), false);
+            // GHASH.update() pads each call to 16 bytes, so
+            // update(nonce).update(nonceLen) realizes
+            // IV || 0^s || 0^64 || [len(IV)]_64 for non-96-bit nonces.
+            // ghash(nonce || u64be(0) || u64be(nonceLen*8))
+            const g = ghash.create(authKey).update(nonce).update(nonceLen);
+            g.digestInto(counter); // digestInto doesn't trigger '.destroy'
+            g.destroy();
+        }
+        // GCTR_K(J0, 0^128) = E_K(J0); reusing ctr32() here extracts that tag
+        // mask and leaves `counter` advanced to inc32(J0) for payload GCTR.
+        const tagMask = ctr32(xk, false, counter, EMPTY_BLOCK);
+        return { xk, authKey, counter, tagMask };
+    }
+    return {
+        encrypt(plaintext) {
+            const { xk, authKey, counter, tagMask } = deriveKeys();
+            const out = new Uint8Array(plaintext.length + tagLength);
+            const toClean = [xk, authKey, counter, tagMask];
+            if (!isAligned32(plaintext))
+                toClean.push((plaintext = utils_copyBytes(plaintext)));
+            ctr32(xk, false, counter, plaintext, out.subarray(0, plaintext.length));
+            const tag = _computeTag(authKey, tagMask, out.subarray(0, out.length - tagLength));
+            toClean.push(tag);
+            out.set(tag, plaintext.length);
+            utils_clean(...toClean);
+            return out;
+        },
+        decrypt(ciphertext) {
+            const { xk, authKey, counter, tagMask } = deriveKeys();
+            const toClean = [xk, authKey, tagMask, counter];
+            if (!isAligned32(ciphertext))
+                toClean.push((ciphertext = utils_copyBytes(ciphertext)));
+            const data = ciphertext.subarray(0, -tagLength);
+            const passedTag = ciphertext.subarray(-tagLength);
+            const tag = _computeTag(authKey, tagMask, data);
+            toClean.push(tag);
+            // NIST SP 800-38D §7.2 permits equivalent step orderings; verify the
+            // tag before CTR so unauthenticated plaintext is never materialized.
+            if (!equalBytes(tag, passedTag)) {
+                utils_clean(...toClean);
+                throw new Error('aes/gcm: invalid ghash tag');
+            }
+            const out = ctr32(xk, false, counter, data);
+            utils_clean(...toClean);
+            return out;
+        },
+    };
+});
+const limit = (name, min, max) => (value) => {
+    // Current AES-SIV/GCM-SIV callers pass protocol limits from RFC 8452 / RFC 5297,
+    // not arbitrary library-preference bounds.
+    // Callers feed Uint8Array.length values here, so safe-integer rejection
+    // does not exclude any representable input even when an RFC bound is larger.
+    if (!Number.isSafeInteger(value) || min > value || value > max) {
+        const minmax = '[' + min + '..' + max + ']';
+        throw new Error('' + name + ': expected value in range ' + minmax + ', got ' + value);
+    }
+};
+/**
+ * **SIV** (Synthetic IV): GCM with nonce-misuse resistance.
+ * Repeating nonces reveal only the fact plaintexts are identical.
+ * Also suffers from GCM issues: key wear-out limits & MAC forging.
+ * See {@link https://www.rfc-editor.org/rfc/rfc8452 | RFC 8452}.
+ * RFC 8452 defines 16-byte and 32-byte AES keys for this mode.
+ * This implementation also accepts 24-byte AES-192 keys as a local
+ * extension; see the inline comment next to `validateKeyLength(key)` below
+ * for the exact scope note.
+ * @param key - AES key bytes.
+ * @param nonce - 12-byte nonce.
+ * @param AAD - Additional authenticated data.
+ * @returns AEAD cipher instance.
+ * @example
+ * Encrypts and authenticates plaintext with a fresh key and nonce, while tolerating reuse.
+ *
+ * ```ts
+ * import { gcmsiv } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const nonce = randomBytes(12);
+ * const cipher = gcmsiv(key, nonce);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const gcmsiv = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 12, tagLength: 16, varSizeNonce: true }, function aessiv(key, nonce, AAD) {
+    const tagLength = 16;
+    // From RFC 8452: Section 6
+    const AAD_LIMIT = limit('AAD', 0, 2 ** 36);
+    const PLAIN_LIMIT = limit('plaintext', 0, 2 ** 36);
+    const NONCE_LIMIT = limit('nonce', 12, 12);
+    const CIPHER_LIMIT = limit('ciphertext', 16, 2 ** 36 + 16);
+    utils_abytes(key);
+    // RFC 8452 only standardizes 16-byte and 32-byte key-generating keys.
+    // The accepted 24-byte path is a local AES-192 extension outside the RFC-defined AEADs.
+    validateKeyLength(key);
+    NONCE_LIMIT(nonce.length);
+    if (AAD !== undefined)
+        AAD_LIMIT(AAD.length);
+    function deriveKeys() {
+        const xk = expandKeyLE(key);
+        const encKey = new Uint8Array(key.length);
+        const authKey = new Uint8Array(16);
+        const toClean = [xk, encKey];
+        let _nonce = nonce;
+        // Copy on BE or misaligned nonce so u32()/swap32IfBE() normalization
+        // never mutates caller nonce bytes before RFC 8452 key derivation.
+        if (!utils_isLE || !isAligned32(_nonce))
+            toClean.push((_nonce = utils_copyBytes(_nonce)));
+        const n32 = utils_u32(_nonce);
+        utils_swap32IfBE(n32);
+        // prettier-ignore
+        let s0 = 0, s1 = n32[0], s2 = n32[1], s3 = n32[2];
+        let counter = 0;
+        for (const derivedKey of [authKey, encKey].map(utils_u32)) {
+            const d32 = utils_u32(derivedKey);
+            for (let i = 0; i < d32.length; i += 2) {
+                // aes(u32le(0) || nonce)[:8] || aes(u32le(1) || nonce)[:8] ...
+                const { s0: o0, s1: o1 } = encrypt(xk, s0, s1, s2, s3);
+                d32[i + 0] = o0;
+                d32[i + 1] = o1;
+                s0 = ++counter; // increment counter inside state
+            }
+            utils_swap32IfBE(d32);
+        }
+        const res = { authKey, encKey: expandKeyLE(encKey) };
+        // Cleanup
+        utils_clean(...toClean);
+        return res;
+    }
+    function _computeTag(encKey, authKey, data) {
+        const tag = computeTag(polyval, true, authKey, data, AAD);
+        // Compute the expected tag by XORing S_s and the nonce, clearing the
+        // most significant bit of the last byte and encrypting with the
+        // message-encryption key.
+        for (let i = 0; i < 12; i++)
+            tag[i] ^= nonce[i];
+        tag[15] &= 0x7f; // Clear the highest bit
+        // encrypt tag as block
+        const t32 = utils_u32(tag);
+        utils_swap32IfBE(t32);
+        // prettier-ignore
+        let s0 = t32[0], s1 = t32[1], s2 = t32[2], s3 = t32[3];
+        ({ s0, s1, s2, s3 } = encrypt(encKey, s0, s1, s2, s3));
+        ((t32[0] = s0), (t32[1] = s1), (t32[2] = s2), (t32[3] = s3));
+        utils_swap32IfBE(t32);
+        return tag;
+    }
+    // actual decrypt/encrypt of message.
+    function processSiv(encKey, tag, input) {
+        let block = utils_copyBytes(tag);
+        // RFC 8452 §4 / §5 use the tag with the highest bit of the last byte
+        // forced to one as the initial AES-CTR counter block.
+        block[15] |= 0x80; // Force highest bit
+        const res = ctr32(encKey, true, block, input);
+        // Cleanup
+        utils_clean(block);
+        return res;
+    }
+    return {
+        encrypt(plaintext) {
+            PLAIN_LIMIT(plaintext.length);
+            const { encKey, authKey } = deriveKeys();
+            const tag = _computeTag(encKey, authKey, plaintext);
+            const toClean = [encKey, authKey, tag];
+            if (!isAligned32(plaintext))
+                toClean.push((plaintext = utils_copyBytes(plaintext)));
+            const out = new Uint8Array(plaintext.length + tagLength);
+            out.set(tag, plaintext.length);
+            out.set(processSiv(encKey, tag, plaintext));
+            // Cleanup
+            utils_clean(...toClean);
+            return out;
+        },
+        decrypt(ciphertext) {
+            CIPHER_LIMIT(ciphertext.length);
+            const tag = ciphertext.subarray(-tagLength);
+            const { encKey, authKey } = deriveKeys();
+            const toClean = [encKey, authKey];
+            if (!isAligned32(ciphertext))
+                toClean.push((ciphertext = utils_copyBytes(ciphertext)));
+            const plaintext = processSiv(encKey, tag, ciphertext.subarray(0, -tagLength));
+            const expectedTag = _computeTag(encKey, authKey, plaintext);
+            toClean.push(expectedTag);
+            // RFC 8452 §5: plaintext is unauthenticated here and MUST NOT be
+            // returned until the expected-tag check completes successfully.
+            if (!equalBytes(tag, expectedTag)) {
+                utils_clean(...toClean);
+                throw new Error('invalid polyval tag');
+            }
+            // Cleanup
+            utils_clean(...toClean);
+            return plaintext;
+        },
+    };
+});
+function isBytes32(a) {
+    // Plain `instanceof Uint32Array` is too strict for cross-realm expanded-key views.
+    // This is only a best-effort unsafe-export guard, not a provenance proof for `expandKeyLE`.
+    return (a instanceof Uint32Array || (ArrayBuffer.isView(a) && a.constructor.name === 'Uint32Array'));
+}
+// Unsafe single-block helpers: mutate `block` in place and require its 16-byte
+// Uint8Array view to be 4-byte aligned because `u32(block)` reinterprets it.
+function encryptBlock(xk, block) {
+    utils_abytes(block, 16, 'block');
+    if (!isBytes32(xk))
+        throw new Error('_encryptBlock accepts result of expandKeyLE');
+    const b32 = utils_u32(block);
+    utils_swap32IfBE(b32);
+    let { s0, s1, s2, s3 } = encrypt(xk, b32[0], b32[1], b32[2], b32[3]);
+    ((b32[0] = s0), (b32[1] = s1), (b32[2] = s2), (b32[3] = s3));
+    utils_swap32IfBE(b32);
+    return block;
+}
+function decryptBlock(xk, block) {
+    utils_abytes(block, 16, 'block');
+    if (!isBytes32(xk))
+        throw new Error('_decryptBlock accepts result of expandKeyLE');
+    const b32 = utils_u32(block);
+    utils_swap32IfBE(b32);
+    let { s0, s1, s2, s3 } = decrypt(xk, b32[0], b32[1], b32[2], b32[3]);
+    ((b32[0] = s0), (b32[1] = s1), (b32[2] = s2), (b32[3] = s3));
+    utils_swap32IfBE(b32);
+    return block;
+}
+/**
+ * AES-W (base for AESKW/AESKWP).
+ * Specs:
+ * {@link https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38F.pdf | SP800-38F},
+ * {@link https://www.rfc-editor.org/rfc/rfc3394 | RFC 3394},
+ * {@link https://www.rfc-editor.org/rfc/rfc5649 | RFC 5649}.
+ * Shared core mutates `out` in place; callers are responsible for prepending
+ * the right IV/AIV and checking the recovered value after decrypt.
+ */
+const AESW = {
+    /*
+    High-level pseudocode:
+    ```
+    A: u64 = IV
+    out = []
+    for (let i=0, ctr = 0; i<6; i++) {
+      for (const chunk of chunks(plaintext, 8)) {
+        A ^= swapEndianess(ctr++)
+        [A, res] = chunks(encrypt(A || chunk), 8);
+        out ||= res
+      }
+    }
+    out = A || out
+    ```
+    Decrypt is the same, but reversed.
+    */
+    encrypt(kek, out) {
+        // Current implementation keeps RFC 3394/5649 `t` in a u32-shaped counter,
+        // so the shared core caps plaintext below 4 GiB even though the specs allow more.
+        if (out.length >= 2 ** 32)
+            throw new Error('plaintext should be less than 4gb');
+        const xk = expandKeyLE(kek);
+        // 16-byte `S = A || P[1]` is the RFC 5649 KWP special case for n=1;
+        // KW callers never reach it because KW requires at least two plaintext semiblocks.
+        if (out.length === 16)
+            encryptBlock(xk, out);
+        else {
+            const o32 = utils_u32(out);
+            utils_swap32IfBE(o32);
+            // prettier-ignore
+            let a0 = o32[0], a1 = o32[1]; // A
+            for (let j = 0, ctr = 1; j < 6; j++) {
+                for (let pos = 2; pos < o32.length; pos += 2, ctr++) {
+                    const { s0, s1, s2, s3 } = encrypt(xk, a0, a1, o32[pos], o32[pos + 1]);
+                    // A = MSB(64, B) ^ t where t = (n*j)+i. Under the 32-bit length cap
+                    // above, `t` fits in the low half of `[t]_64`, so xor only the low
+                    // 32 bits of A after converting `ctr` to network order.
+                    ((a0 = s0), (a1 = s1 ^ utils_byteSwap(ctr)), (o32[pos] = s2), (o32[pos + 1] = s3));
+                }
+            }
+            ((o32[0] = a0), (o32[1] = a1)); // out = A || out
+            utils_swap32IfBE(o32);
+        }
+        xk.fill(0);
+    },
+    decrypt(kek, out) {
+        // Same implementation cap on the recovered plaintext length after
+        // removing the 8-byte A/IV prefix.
+        if (out.length - 8 >= 2 ** 32)
+            throw new Error('ciphertext should be less than 4gb');
+        const xk = expandKeyDecLE(kek);
+        const chunks = out.length / 8 - 1; // first chunk is IV
+        // `n = 2` semiblocks is the RFC 5649 KWP special case; KW ciphertexts
+        // always have at least three semiblocks and therefore use the W^-1 loop.
+        if (chunks === 1)
+            decryptBlock(xk, out);
+        else {
+            const o32 = utils_u32(out);
+            utils_swap32IfBE(o32);
+            // prettier-ignore
+            let a0 = o32[0], a1 = o32[1]; // A
+            for (let j = 0, ctr = chunks * 6; j < 6; j++) {
+                for (let pos = chunks * 2; pos >= 1; pos -= 2, ctr--) {
+                    a1 ^= utils_byteSwap(ctr);
+                    const { s0, s1, s2, s3 } = decrypt(xk, a0, a1, o32[pos], o32[pos + 1]);
+                    ((a0 = s0), (a1 = s1), (o32[pos] = s2), (o32[pos + 1] = s3));
+                }
+            }
+            ((o32[0] = a0), (o32[1] = a1));
+            utils_swap32IfBE(o32);
+        }
+        xk.fill(0);
+    },
+};
+// RFC 3394 §2.2.3.1 / NIST SP 800-38F Algorithm 3 / Algorithm 4: KW prepends
+// the default 64-bit ICV1 and unwrap must verify the same value.
+const AESKW_IV = /* @__PURE__ */ new Uint8Array(8).fill(0xa6); // A6A6A6A6A6A6A6A6
+/**
+ * AES-KW (key-wrap). Injects static IV into plaintext, adds counter, encrypts 6 times.
+ * Reduces block size from 16 to 8 bytes.
+ * Plaintext must be a non-empty multiple of 8 bytes with minimum 16 bytes.
+ * 8-byte inputs use aeskwp.
+ * Wrapped ciphertext must be a multiple of 8 bytes with minimum 24 bytes.
+ * For padded version, use aeskwp.
+ * See {@link https://www.rfc-editor.org/rfc/rfc3394/ | RFC 3394} and
+ * {@link https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-38F.pdf | NIST SP 800-38F}.
+ * @param kek - AES key-encryption key.
+ * @returns Key-wrap cipher instance.
+ * As with other `wrapCipher(...)` wrappers, `encrypt()` is single-use per
+ * instance.
+ * @example
+ * Wraps a 128-bit content-encryption key with a fresh key-encryption key.
+ *
+ * ```ts
+ * import { aeskw } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const kek = randomBytes(16);
+ * const cek = randomBytes(16);
+ * const wrap = aeskw(kek);
+ * wrap.encrypt(cek);
+ * ```
+ */
+const aeskw = /* @__PURE__ */ wrapCipher({ blockSize: 8 }, (kek) => ({
+    encrypt(plaintext) {
+        if (!plaintext.length || plaintext.length % 8 !== 0)
+            throw new Error('invalid plaintext length');
+        // RFC 3394 / NIST SP 800-38F define KW only for >=2 plaintext
+        // semiblocks; the 1-semiblock case belongs to RFC 5649 KWP.
+        if (plaintext.length === 8)
+            throw new Error('8-byte keys not allowed in AESKW, use AESKWP instead');
+        const out = utils_concatBytes(AESKW_IV, plaintext);
+        AESW.encrypt(kek, out);
+        return out;
+    },
+    decrypt(ciphertext) {
+        // ciphertext must be at least 24 bytes and a multiple of 8 bytes
+        // 24 because should have at least two block (1 iv + 2).
+        // Replace with 16 to enable '8-byte keys'
+        if (ciphertext.length % 8 !== 0 || ciphertext.length < 3 * 8)
+            throw new Error('invalid ciphertext length');
+        // AESW.decrypt() mutates its buffer in place, so keep caller ciphertext
+        // immutable across the unwrap, ICV1 check, and IV scrubbing below.
+        const out = utils_copyBytes(ciphertext);
+        AESW.decrypt(kek, out);
+        if (!equalBytes(out.subarray(0, 8), AESKW_IV))
+            throw new Error('integrity check failed');
+        out.subarray(0, 8).fill(0); // ciphertext.subarray(0, 8) === IV, but we clean it anyway
+        return out.subarray(8);
+    },
+}));
+/*
+We don't support 8-byte keys. The rabbit hole:
+
+- Wycheproof says: "NIST SP 800-38F does not define the wrapping of 8 byte keys.
+  RFC 3394 Section 2  on the other hand specifies that 8 byte keys are wrapped
+  by directly encrypting one block with AES."
+    - {@link https://github.com/C2SP/wycheproof/blob/master/doc/key_wrap.md | Wycheproof key-wrap note}
+    - "RFC 3394 specifies in Section 2, that the input for the key wrap
+      algorithm must be at least two blocks and otherwise the constant
+      field and key are simply encrypted with ECB as a single block"
+- What RFC 3394 actually says (in Section 2):
+    - "Before being wrapped, the key data is parsed into n blocks of 64 bits.
+      The only restriction the key wrap algorithm places on n is that n be
+      at least two"
+    - "For key data with length less than or equal to 64 bits, the constant
+      field used in this specification and the key data form a single
+      128-bit codebook input making this key wrap unnecessary."
+- Which means "assert(n >= 2)" and "use something else for 8 byte keys"
+- NIST SP800-38F actually prohibits 8-byte in "5.3.1 Mandatory Limits".
+  It states that plaintext for KW should be "2 to 2^54 -1 semiblocks".
+- So, where does "directly encrypt single block with AES" come from?
+    - Not RFC 3394. Pseudocode of key wrap in 2.2 explicitly uses
+      loop of 6 for any code path
+    - There is a weird W3C spec:
+      {@link https://www.w3.org/TR/2002/REC-xmlenc-core-20021210/Overview.html#kw-aes128 | XML Encryption AES key-wrap section}
+    - This spec is outdated, as admitted by Wycheproof authors
+    - There is RFC 5649 for padded key wrap, which is padding construction on
+      top of AESKW. In '4.1.2' it says: "If the padded plaintext contains exactly
+      eight octets, then prepend the AIV as defined in Section 3 above to P[1] and
+      encrypt the resulting 128-bit block using AES in ECB mode [Modes] with key
+      K (the KEK).  In this case, the output is two 64-bit blocks C[0] and C[1]:"
+    - Browser subtle crypto is actually crashes on wrapping keys less than 16 bytes:
+      `Error: error:1C8000E6:Provider routines::invalid input length]
+       { opensslErrorStack: [ 'error:030000BD:digital envelope routines::update error' ]`
+
+In the end, seems like a bug in Wycheproof.
+The 8-byte check can be easily disabled inside of AES_W.
+*/
+// RFC 5649 §3 / NIST SP 800-38F Algorithm 5 / Algorithm 6: KWP uses ICV2 as
+// the high 32 bits of the AIV; the low 32 bits carry the MLI in network order.
+const AESKWP_IV = 0xa65959a6; // single u32le value
+/**
+ * AES-KW, but with padding and allows random keys.
+ * Uses the RFC 5649 alternative initial value; the second u32 stores the
+ * 32-bit MLI in network order.
+ * Wrapped ciphertext must be at least 16 bytes; malformed lengths are
+ * rejected during AIV/padding checks.
+ * See {@link https://www.rfc-editor.org/rfc/rfc5649 | RFC 5649}.
+ * @param kek - AES key-encryption key.
+ * @returns Padded key-wrap cipher instance.
+ * @example
+ * Wraps a short key blob using the padded variant and a fresh key-encryption key.
+ *
+ * ```ts
+ * import { aeskwp } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const kek = randomBytes(16);
+ * const wrap = aeskwp(kek);
+ * wrap.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const aeskwp = /* @__PURE__ */ wrapCipher({ blockSize: 8 }, (kek) => ({
+    encrypt(plaintext) {
+        if (!plaintext.length)
+            throw new Error('invalid plaintext length');
+        const padded = Math.ceil(plaintext.length / 8) * 8;
+        const out = new Uint8Array(8 + padded);
+        out.set(plaintext, 8);
+        const out32 = utils_u32(out);
+        out32[0] = utils_swap8IfBE(AESKWP_IV);
+        // RFC 5649 §3: the low 32 bits of the AIV carry the octet-length MLI in
+        // network order, even though this buffer is addressed through LE u32s.
+        out32[1] = utils_swap8IfBE(utils_byteSwap(plaintext.length));
+        AESW.encrypt(kek, out);
+        return out;
+    },
+    decrypt(ciphertext) {
+        // 16 because should have at least one block
+        if (ciphertext.length < 16)
+            throw new Error('invalid ciphertext length');
+        // AESW.decrypt() mutates its buffer in place, so keep caller ciphertext
+        // immutable across the unwrap, AIV checks, and IV scrubbing below.
+        const out = utils_copyBytes(ciphertext);
+        const o32 = utils_u32(out);
+        AESW.decrypt(kek, out);
+        const len = utils_byteSwap(utils_swap8IfBE(o32[1])) >>> 0;
+        const padded = Math.ceil(len / 8) * 8;
+        if (utils_swap8IfBE(o32[0]) !== AESKWP_IV || out.length - 8 !== padded)
+            throw new Error('integrity check failed');
+        // RFC 5649 §3 / NIST SP 800-38F Algorithm 6: recovered padding length
+        // must be in [0,7], and every recovered pad octet must be zero.
+        for (let i = len; i < padded; i++)
+            if (out[8 + i] !== 0)
+                throw new Error('integrity check failed');
+        out.subarray(0, 8).fill(0); // ciphertext.subarray(0, 8) === IV, but we clean it anyway
+        return out.subarray(8, 8 + len);
+    },
+}));
+class _AesCtrDRBG {
+    blockLen;
+    key;
+    nonce;
+    state;
+    reseedCnt;
+    constructor(keyLen, seed, personalization) {
+        this.blockLen = ctr.blockSize;
+        const keyLenBytes = keyLen / 8;
+        const nonceLen = 16;
+        // Store the full seedlen state as key || V so CTR_DRBG_Update-style steps
+        // can rewrite the entire internal state in place.
+        this.state = new Uint8Array(keyLenBytes + nonceLen);
+        this.key = this.state.subarray(0, keyLenBytes);
+        this.nonce = this.state.subarray(keyLenBytes, keyLenBytes + nonceLen);
+        this.reseedCnt = 1;
+        // Keep the stored counter one step ahead of SP 800-90A's formal V so
+        // ctr(key, nonce) uses the next counter block directly.
+        incBytes(this.nonce, false, 1);
+        this.addEntropy(seed, personalization);
+    }
+    update(data) {
+        // cannot re-use state here, because we will wipe current key
+        ctr(this.key, this.nonce).encrypt(new Uint8Array(this.state.length), this.state);
+        if (data) {
+            abytes(data);
+            // CTR_DRBG without a derivation function pads shorter additional_input
+            // with zeros to seedlen, so XOR only the provided prefix here.
+            for (let i = 0; i < data.length; i++)
+                this.state[i] ^= data[i];
+        }
+        // Keep storing V+1 so the next ctr(key, nonce) call starts from the
+        // spec's post-update counter state.
+        incBytes(this.nonce, false, 1);
+    }
+    // Optional `info` is additional input XORed into the reseed block and is
+    // limited to the internal state width.
+    addEntropy(seed, info) {
+        abytes(seed, this.state.length, 'seed');
+        // Copy caller entropy before XORing in personalization/additional input,
+        // then wipe the mixed seed material after CTR_DRBG_Update consumes it.
+        const _seed = seed.slice();
+        if (info) {
+            abytes(info);
+            if (info.length > _seed.length)
+                throw new Error('info length is too big');
+            for (let i = 0; i < info.length; i++)
+                _seed[i] ^= info[i];
+        }
+        this.update(_seed);
+        _seed.fill(0);
+        this.reseedCnt = 1;
+    }
+    // Optional `info` is additional input for the pre/post-update steps; bytes
+    // SP 800-90A Rev. 1 CTR_DRBG without a derivation function limits
+    // additional_input to seedlen, which is exactly this internal state width.
+    randomBytes(len, info) {
+        anumber(len);
+        // SP 800-90A Table 3 caps AES CTR_DRBG requests at 2^16 bits = 65536 bytes.
+        if (len > 2 ** 16)
+            throw new Error('requested output is too big');
+        // The spec allows generate while reseed_counter == reseed_interval and increments afterwards.
+        if (this.reseedCnt > 2 ** 48)
+            throw new Error('entropy exhausted');
+        if (info) {
+            abytes(info);
+            if (info.length > this.state.length)
+                throw new Error('info length is too big');
+            this.update(info);
+        }
+        const res = new Uint8Array(len);
+        ctr(this.key, this.nonce).encrypt(res, res);
+        incBytes(this.nonce, false, Math.ceil(len / this.blockLen));
+        this.update(info);
+        this.reseedCnt++;
+        return res;
+    }
+    // Zeroes the current state and resets the counter, but does not make the
+    // instance unusable: later calls continue from the zeroed state.
+    clean() {
+        // `key` and `nonce` alias this backing buffer, so one fill wipes the full
+        // secret state in place.
+        this.state.fill(0);
+        this.reseedCnt = 0;
+    }
+}
+// Internal helper for the exported 128-bit and 256-bit aliases; other key
+// lengths are not validated here.
+const createAesDrbg = (keyLen) => {
+    return (seed, personalization = undefined) => new _AesCtrDRBG(keyLen, seed, personalization);
+};
+/**
+ * AES-CTR DRBG 128-bit - CSPRNG (cryptographically secure pseudorandom number generator).
+ * It's best to limit usage to non-production, non-critical cases: for example, test-only.
+ * @param seed - Initial 32-byte entropy input.
+ * @param personalization - Optional personalization string.
+ * @returns Seeded DRBG instance. The concrete methods also accept optional additional-input bytes.
+ * @example
+ * Seeds the test-only AES-CTR DRBG from fresh entropy and reads bytes from it.
+ *
+ * ```ts
+ * import { rngAesCtrDrbg128 } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const seed = randomBytes(32);
+ * const prg = rngAesCtrDrbg128(seed);
+ * prg.randomBytes(8);
+ * ```
+ */
+const rngAesCtrDrbg128 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createAesDrbg(128)));
+/**
+ * AES-CTR DRBG 256-bit - CSPRNG (cryptographically secure pseudorandom number generator).
+ * It's best to limit usage to non-production, non-critical cases: for example, test-only.
+ * @param seed - Initial 48-byte entropy input.
+ * @param personalization - Optional personalization string.
+ * @returns Seeded DRBG instance. The concrete methods also accept optional additional-input bytes.
+ * @example
+ * Seeds the test-only AES-CTR DRBG from fresh entropy and reads bytes from it.
+ *
+ * ```ts
+ * import { rngAesCtrDrbg256 } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const seed = randomBytes(48);
+ * const prg = rngAesCtrDrbg256(seed);
+ * prg.randomBytes(8);
+ * ```
+ */
+const rngAesCtrDrbg256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createAesDrbg(256)));
+//#region CMAC
+/**
+ * Left-shift by one bit and conditionally XOR with 0x87:
+ * ```
+ * if MSB(L) is equal to 0
+ * then    K1 := L << 1;
+ * else    K1 := (L << 1) XOR const_Rb;
+ * ```
+ *
+ * Specs:
+ * {@link https://www.rfc-editor.org/rfc/rfc4493.html#section-2.3 | RFC 4493 Section 2.3},
+ * {@link https://datatracker.ietf.org/doc/html/rfc5297.html#section-2.3 | RFC 5297 Section 2.3}
+ *
+ * @returns modified `block` (for chaining)
+ */
+function dbl(block) {
+    let carry = 0;
+    // Left shift by 1 bit
+    for (let i = aes_BLOCK_SIZE - 1; i >= 0; i--) {
+        const newCarry = (block[i] & 0x80) >>> 7;
+        block[i] = (block[i] << 1) | carry;
+        carry = newCarry;
+    }
+    // XOR with 0x87 if there was a carry from the most significant bit
+    if (carry) {
+        // RFC 4493 §2.3 / RFC 5297 §2.1: 0x87 is const_Rb for doubling in the
+        // CMAC/S2V finite field with primitive polynomial x^128 + x^7 + x^2 + x + 1.
+        block[aes_BLOCK_SIZE - 1] ^= 0x87;
+    }
+    return block;
+}
+/**
+ * `a XOR b`, running in-place on `a`.
+ * @param a left operand and output
+ * @param b right operand
+ * @returns `a` (for chaining)
+ */
+function xorBlock(a, b) {
+    if (a.length !== b.length)
+        throw new Error('xorBlock: blocks must have same length');
+    for (let i = 0; i < a.length; i++) {
+        a[i] = a[i] ^ b[i];
+    }
+    return a;
+}
+/**
+ * xorend as defined in
+ * {@link https://datatracker.ietf.org/doc/html/rfc5297.html#section-2.1 | RFC 5297 Section 2.1}.
+ *
+ * ```
+ * leftmost(A, len(A)-len(B)) || (rightmost(A, len(B)) xor B)
+ * ```
+ *
+ * Mutates `a` in place so the left prefix stays untouched and only the
+ * rightmost `len(B)` bytes are xored with `b`.
+ */
+function xorend(a, b) {
+    if (b.length > a.length) {
+        throw new Error('xorend: len(B) must be less than or equal to len(A)');
+    }
+    // keep leftmost part of `a` unchanged
+    // and xor only the rightmost part:
+    const offset = a.length - b.length;
+    for (let i = 0; i < b.length; i++) {
+        a[offset + i] = a[offset + i] ^ b[i];
+    }
+    return a;
+}
+/**
+ * Internal CMAC class.
+ */
+class _CMAC {
+    blockLen = aes_BLOCK_SIZE;
+    outputLen = aes_BLOCK_SIZE;
+    // CMAC can only decide between `K1` and `K2` once the true final block is known,
+    // so updates process older blocks eagerly but keep one pending block buffered.
+    buffer;
+    pos;
+    finished;
+    destroyed;
+    k1;
+    k2;
+    x;
+    xk;
+    constructor(key) {
+        utils_abytes(key);
+        validateKeyLength(key);
+        this.xk = expandKeyLE(key);
+        this.buffer = new Uint8Array(aes_BLOCK_SIZE);
+        this.pos = 0;
+        this.finished = false;
+        this.destroyed = false;
+        this.x = new Uint8Array(aes_BLOCK_SIZE);
+        // L = AES_encrypt(K, const_Zero)
+        const L = new Uint8Array(aes_BLOCK_SIZE);
+        encryptBlock(this.xk, L);
+        // Generate subkeys K1 and K2 from the main key according to
+        // {@link https://www.rfc-editor.org/rfc/rfc4493.html#section-2.3 | RFC 4493 Section 2.3}
+        // K1
+        this.k1 = dbl(L);
+        this.k2 = dbl(new Uint8Array(this.k1));
+    }
+    process(data) {
+        // RFC 4493 §2.4 step 6 loop body: Y := X XOR M_i; X := AES-128(K, Y).
+        xorBlock(this.x, data);
+        encryptBlock(this.xk, this.x);
+    }
+    update(data) {
+        if (this.destroyed)
+            throw new Error('Hash instance has been destroyed');
+        if (this.finished)
+            throw new Error('Hash#digest() has already been called');
+        utils_abytes(data);
+        let pos = 0;
+        if (this.pos) {
+            const take = Math.min(aes_BLOCK_SIZE - this.pos, data.length);
+            this.buffer.set(data.subarray(0, take), this.pos);
+            this.pos += take;
+            pos = take;
+            if (this.pos === aes_BLOCK_SIZE && pos < data.length) {
+                this.process(this.buffer);
+                this.pos = 0;
+            }
+        }
+        // Keep one complete block buffered: an exact 16-byte tail may still be
+        // M_n, and digestInto() must decide there whether RFC 4493 uses K1 or K2.
+        while (pos + aes_BLOCK_SIZE < data.length) {
+            this.process(data.subarray(pos, pos + aes_BLOCK_SIZE));
+            pos += aes_BLOCK_SIZE;
+        }
+        if (pos < data.length) {
+            this.buffer.set(data.subarray(pos), 0);
+            this.pos = data.length - pos;
+        }
+        return this;
+    }
+    // See {@link https://www.rfc-editor.org/rfc/rfc4493.html#section-2.4 | RFC 4493 Section 2.4}.
+    digestInto(out) {
+        if (this.destroyed)
+            throw new Error('Hash instance has been destroyed');
+        if (this.finished)
+            throw new Error('Hash#digest() has already been called');
+        // `digestInto(out)` is the no-allocation fast path, so AES block re-use below
+        // requires a 32-bit-aligned caller buffer instead of hidden temp copies.
+        utils_aoutput(out, this, true);
+        this.finished = true;
+        // `digestInto()` accepts out.length >= outputLen, so only the first block stores the tag.
+        const view = out.subarray(0, this.outputLen);
+        let last = new Uint8Array(aes_BLOCK_SIZE);
+        if (this.pos === aes_BLOCK_SIZE) {
+            // M_last := M_n XOR K1;
+            last.set(this.buffer);
+            xorBlock(last, this.k1);
+        }
+        else {
+            // M_last := padding(M_n) XOR K2;
+            //
+            // [...] padding(x) is the concatenation of x and a single '1',
+            // followed by the minimum number of '0's, so that the total length is
+            // equal to 128 bits.
+            last.set(this.buffer.subarray(0, this.pos));
+            last[this.pos] = 0x80; // single '1' bit
+            xorBlock(last, this.k2);
+        }
+        view.set(this.x); // X := AES_CBC(K, M_1..M_{n-1})
+        xorBlock(view, last); // Y := X XOR M_last
+        encryptBlock(this.xk, view); // T := AES-128(K, Y)
+        utils_clean(last);
+    }
+    digest() {
+        const { buffer, outputLen } = this;
+        this.digestInto(buffer);
+        // Copy out before destroy() wipes the internal digest buffer in place.
+        const res = buffer.slice(0, outputLen);
+        this.destroy();
+        return res;
+    }
+    destroy() {
+        const { buffer, destroyed, x, xk, k1, k2 } = this;
+        if (destroyed)
+            return;
+        this.destroyed = true;
+        // Wipe the buffered tail, chaining value, expanded AES key, and both CMAC subkeys.
+        utils_clean(buffer, x, xk, k1, k2);
+    }
+}
+/**
+ * AES-CMAC (Cipher-based Message Authentication Code).
+ * Specs: {@link https://www.rfc-editor.org/rfc/rfc4493.html | RFC 4493}.
+ * @param msg - Message bytes to authenticate.
+ * @param key - AES key bytes.
+ * @returns 16-byte authentication tag. `cmac.create(...)` follows the same incremental MAC shape as
+ * the other keyed helpers in this repo, including `blockLen`,
+ * `outputLen`, `digestInto()` and `destroy()`.
+ * @example
+ * Authenticates a message with AES-CMAC and a fresh key.
+ *
+ * ```ts
+ * import { cmac } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * cmac(new Uint8Array(), key);
+ * ```
+ */
+// The 16-byte probe key is only used to read static metadata; runtime CMAC
+// still accepts AES-128/192/256 keys.
+const cmac = /* @__PURE__ */ wrapMacConstructor(16, (key) => new _CMAC(key));
+/**
+ * S2V (Synthetic Initialization Vector) function as described in
+ * {@link https://datatracker.ietf.org/doc/html/rfc5297.html#section-2.4 | RFC 5297 Section 2.4}.
+ *
+ * ```
+ * S2V(K, S1, ..., Sn) {
+ *   if n = 0 then
+ *     return V = AES-CMAC(K, <one>)
+ *   fi
+ *   D = AES-CMAC(K, <zero>)
+ *   for i = 1 to n-1 do
+ *     D = dbl(D) xor AES-CMAC(K, Si)
+ *   done
+ *   if len(Sn) >= 128 then
+ *     T = Sn xorend D
+ *   else
+ *     T = dbl(D) xor pad(Sn)
+ *   fi
+ *   return V = AES-CMAC(K, T)
+ * }
+ * ```
+ *
+ * S2V takes a key and a vector of strings S1, S2, ..., Sn and returns a 128-bit string.
+ * The S2V function is used to generate a synthetic IV for AES-SIV.
+ *
+ * @param key - AES key (128, 192, or 256 bits)
+ * @param strings - Array of byte arrays to process
+ * @returns 128-bit synthetic IV
+ */
+function s2v(key, strings) {
+    validateKeyLength(key);
+    const len = strings.length;
+    if (len > 127) {
+        // RFC 5297 §7 only proves S2V secure for at most 127 components; SIV
+        // spends one of those on the plaintext, leaving at most 126 AAD inputs.
+        throw new Error('s2v: number of input strings must be less than or equal to 127');
+    }
+    if (len === 0)
+        return cmac(ONE_BLOCK, key);
+    // D = AES-CMAC(K, <zero>)
+    let d = cmac(EMPTY_BLOCK, key);
+    // for i = 1 to n-1 do
+    //   D = dbl(D) xor AES-CMAC(K, Si)
+    for (let i = 0; i < len - 1; i++) {
+        dbl(d);
+        const cmacResult = cmac(strings[i], key);
+        xorBlock(d, cmacResult);
+        utils_clean(cmacResult);
+    }
+    const s_n = strings[len - 1];
+    // Earlier components are validated through cmac(...); validate the final one explicitly because
+    // the Uint8Array.from()/set() paths below would otherwise coerce array-like inputs silently.
+    utils_abytes(s_n);
+    let t;
+    // if len(Sn) >= 128 then
+    if (s_n.byteLength >= aes_BLOCK_SIZE) {
+        // T = Sn xorend D
+        t = xorend(Uint8Array.from(s_n), d);
+    }
+    else {
+        // pad(Sn):
+        const paddedSn = new Uint8Array(aes_BLOCK_SIZE);
+        paddedSn.set(s_n);
+        paddedSn[s_n.length] = 0x80; // padding: 0x80 followed by zeros
+        // T = dbl(D) xor pad(Sn)
+        t = xorBlock(dbl(d), paddedSn);
+        utils_clean(paddedSn);
+    }
+    // V = AES-CMAC(K, T)
+    const result = cmac(t, key);
+    utils_clean(d, t);
+    return result;
+}
+/**
+ * Use `gcmsiv` or `aessiv`.
+ * @returns Never; always throws with the migration hint.
+ * @throws If called; `siv()` is a removed v1 alias. {@link Error}
+ * @example
+ * `siv()` was removed in v2; use `gcmsiv()` for nonce-based SIV instead.
+ *
+ * ```ts
+ * import { gcmsiv } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(16);
+ * const nonce = randomBytes(12);
+ * const cipher = gcmsiv(key, nonce);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const siv = () => {
+    throw new Error('"siv" from v1 is now "gcmsiv"');
+};
+/**
+ * **SIV**: Synthetic Initialization Vector (SIV) Authenticated Encryption
+ * Nonce is derived from the plaintext and AAD using the S2V function.
+ * Supports at most 126 AAD components. RFC 5297 nonce-based use is expressed by
+ * passing the nonce as the final AAD component before the plaintext.
+ * See {@link https://datatracker.ietf.org/doc/html/rfc5297.html | RFC 5297}.
+ * @param key - 32-byte, 48-byte, or 64-byte key.
+ * @param AAD - Additional authenticated data chunks (up to 126).
+ * @returns AEAD cipher instance.
+ * @example
+ * Authenticates and encrypts plaintext with a fresh key without requiring unique nonces.
+ *
+ * ```ts
+ * import { aessiv } from '@noble/ciphers/aes.js';
+ * import { randomBytes } from '@noble/ciphers/utils.js';
+ * const key = randomBytes(32);
+ * const cipher = aessiv(key);
+ * cipher.encrypt(new Uint8Array([1, 2, 3]));
+ * ```
+ */
+const aessiv = /* @__PURE__ */ wrapCipher({ blockSize: 16, tagLength: 16 }, function aessiv(key, ...AAD) {
+    // From RFC 5297: Section 6.1, 6.2, 6.3:
+    const PLAIN_LIMIT = limit('plaintext', 0, 2 ** 132);
+    const CIPHER_LIMIT = limit('ciphertext', 16, 2 ** 132 + 16);
+    if (AAD.length > 126) {
+        // RFC 5297 §2.6 / §2.7 / §7: SIV passes the plaintext as the last S2V
+        // component, so callers only get 126 associated-data components.
+        throw new Error('"AAD" number of elements must be less than or equal to 126');
+    }
+    AAD.forEach((aad) => utils_abytes(aad));
+    utils_abytes(key);
+    if (![32, 48, 64].includes(key.length))
+        throw new Error('"aes key" expected Uint8Array of length 32/48/64, got length=' + key.length);
+    // The key is split into equal halves, K1 = leftmost(K, len(K)/2) and
+    // K2 = rightmost(K, len(K)/2).  K1 is used for S2V and K2 is used for CTR.
+    // This borrows caller key/AAD buffers by reference; mutating them after
+    // construction changes future encrypt/decrypt results.
+    const k1 = key.subarray(0, key.length / 2);
+    const k2 = key.subarray(key.length / 2);
+    return {
+        // {@link https://datatracker.ietf.org/doc/html/rfc5297.html#section-2.6 | RFC 5297 Section 2.6}
+        encrypt(plaintext) {
+            PLAIN_LIMIT(plaintext.length);
+            const v = s2v(k1, [...AAD, plaintext]);
+            // clear out the 31st and 63rd (rightmost) bit:
+            const q = Uint8Array.from(v);
+            q[8] &= 0x7f;
+            q[12] &= 0x7f;
+            // encrypt:
+            const c = ctr(k2, q).encrypt(plaintext);
+            return utils_concatBytes(v, c);
+        },
+        // {@link https://datatracker.ietf.org/doc/html/rfc5297.html#section-2.7 | RFC 5297 Section 2.7}
+        decrypt(ciphertext) {
+            CIPHER_LIMIT(ciphertext.length);
+            const v = ciphertext.subarray(0, aes_BLOCK_SIZE);
+            const c = ciphertext.subarray(aes_BLOCK_SIZE);
+            // clear out the 31st and 63rd (rightmost) bit:
+            const q = Uint8Array.from(v);
+            q[8] &= 0x7f;
+            q[12] &= 0x7f;
+            // decrypt:
+            const p = ctr(k2, q).decrypt(c);
+            // verify tag:
+            const t = s2v(k1, [...AAD, p]);
+            if (equalBytes(t, v)) {
+                return p;
+            }
+            else {
+                throw new Error('invalid siv tag');
+            }
+        },
+    };
+});
+//#endregion
+/**
+ * Unsafe low-level internal methods. May change at any time.
+ * Callers are expected to use reviewed expanded-key outputs, pass mutable and
+ * aligned 16-byte blocks where required, and treat several helpers as in-place
+ * mutations of their input buffers or counters.
+ */
+const unsafe = /* @__PURE__ */ Object.freeze({
+    expandKeyLE,
+    expandKeyDecLE,
+    encrypt,
+    decrypt,
+    encryptBlock,
+    decryptBlock,
+    ctrCounter,
+    ctr32,
+    dbl,
+    xorBlock,
+    xorend,
+    s2v,
+});
+const __TESTS = /* @__PURE__ */ Object.freeze({
+    incBytes: incBytes,
+});
+//# sourceMappingURL=aes.js.map
+// EXTERNAL MODULE: ../flux-spec/node_modules/@noble/hashes/utils.js
+var hashes_utils = __nccwpck_require__(31);
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-crypto/src/HpkeTransportProvider.js
+
+
+
+
+
+const EXPORT_KEY_BYTES = 32;
+const encode = (text) => new TextEncoder().encode(text);
+
+/**
+ * HpkeTransportProvider — a client's side of the v9 transport channel, both
+ * directions, as a node opens and seals them:
+ *
+ *   - seal (client → node): a submission sealed to a node's attested X25519
+ *     transport key. HPKE in export mode agrees a key under
+ *     TRANSPORT_EXPORT_LABEL, and the plaintext is AES-256-GCM'd under it with
+ *     a fresh 12-byte nonce, which the envelope carries. The base class admits
+ *     only a TransportRecipient, so a client seals only to a key the network
+ *     attested (`verifyTransportPubkeyAttestation`).
+ *   - open (node → client): a view sealed to this provider's throwaway X25519
+ *     key, which the app's owner signs (`buildViewerKeyMessage`) and the client
+ *     presents. HPKE single-shot, so the envelope carries no nonce.
+ *
+ * The suite is TRANSPORT_ALGORITHM's — DHKEM(X25519, HKDF-SHA256),
+ * HKDF-SHA256, AES-256-GCM — on @hpke/core, the library the node uses. Each
+ * provider holds its own key pair, made by `create` and kept in memory only, so
+ * one provider is one viewing session.
+ */
+class HpkeTransportProvider extends spec_src/* TransportCryptoProvider */.oIf {
+  #suite;
+  #privateKey;
+  #publicKey;
+
+  /**
+   * A provider with a fresh throwaway key pair.
+   *
+   * @returns {Promise<HpkeTransportProvider>}
+   */
+  static async create() {
+    const kem = new DhkemX25519HkdfSha256();
+    const suite = new CipherSuite({ kem, kdf: new HkdfSha256(), aead: new Aes256Gcm() });
+    const keyPair = await suite.kem.generateKeyPair();
+    const publicKey = new Uint8Array(await suite.kem.serializePublicKey(keyPair.publicKey));
+    return new HpkeTransportProvider(suite, keyPair.privateKey, publicKey);
+  }
+
+  constructor(suite, privateKey, publicKey) {
+    super();
+    if (!suite || !privateKey || !(publicKey instanceof Uint8Array)) {
+      throw new Error('HpkeTransportProvider: use HpkeTransportProvider.create()');
+    }
+    this.#suite = suite;
+    this.#privateKey = privateKey;
+    this.#publicKey = publicKey;
+  }
+
+  /**
+   * The throwaway key a node seals a view to: what the owner signs and the
+   * request carries in `flux-transport-pubkey`.
+   *
+   * @returns {Uint8Array} 32 bytes, a fresh copy
+   */
+  get publicKey() {
+    return Uint8Array.from(this.#publicKey);
+  }
+
+  async sealToKey({ plaintext, aad, publicKey, info }) {
+    HpkeTransportProvider_assertBytes({ plaintext, aad });
+    const recipientPublicKey = await this.#suite.kem.deserializePublicKey(publicKey);
+    const sender = await this.#suite.createSenderContext({ recipientPublicKey, info: encode(info) });
+    const key = new Uint8Array(await sender.export(encode(spec_src/* TRANSPORT_EXPORT_LABEL */.Ato), EXPORT_KEY_BYTES));
+    const nonce = (0,hashes_utils/* randomBytes */.po)(spec_src/* AES_GCM_NONCE_BYTES */.Uyc);
+    return new spec_src/* TransportEnvelope */.Gjj({
+      algorithm: spec_src/* TRANSPORT_ALGORITHM */.MPw,
+      encapsulatedKey: new Uint8Array(sender.enc),
+      nonce,
+      ciphertext: gcm(key, nonce, aad).encrypt(plaintext),
+    });
+  }
+
+  /**
+   * Open a view sealed to this provider's key.
+   *
+   * @param {Object} args
+   * @param {TransportEnvelope} args.envelope
+   * @param {Uint8Array} args.aad - `buildSpecViewAad` of the response's appName and timestamp
+   * @param {string} args.info - SPEC_VIEW_INFO
+   * @returns {Promise<Uint8Array>} plaintext
+   * @throws {Error} when the envelope is a submission (it carries a nonce), or
+   *   does not open under this key, `info` and `aad`
+   */
+  async open({ envelope, aad, info }) {
+    if (!(envelope instanceof spec_src/* TransportEnvelope */.Gjj)) {
+      throw new Error('HpkeTransportProvider.open: envelope must be a TransportEnvelope');
+    }
+    HpkeTransportProvider_assertBytes({ aad });
+    if (envelope.nonce !== null) {
+      throw new Error('HpkeTransportProvider.open: the envelope is a submission sealed to a node, not a view sealed to this key');
+    }
+    try {
+      const recipient = await this.#suite.createRecipientContext({
+        recipientKey: this.#privateKey,
+        enc: envelope.encapsulatedKey,
+        info: encode(info),
+      });
+      return new Uint8Array(await recipient.open(envelope.ciphertext, aad));
+    } catch (cause) {
+      throw new Error('HpkeTransportProvider.open: the envelope does not open under this key, info and aad', { cause });
+    }
+  }
+}
+
+function HpkeTransportProvider_assertBytes(fields) {
+  for (const [name, value] of Object.entries(fields)) {
+    if (!(value instanceof Uint8Array)) {
+      throw new Error(`HpkeTransportProvider: ${name} must be a Uint8Array`);
+    }
+  }
+}
+
 // EXTERNAL MODULE: ../flux-spec/node_modules/@noble/hashes/sha2.js + 2 modules
 var sha2 = __nccwpck_require__(3354);
 // EXTERNAL MODULE: ../flux-spec/node_modules/@noble/curves/abstract/modular.js
 var modular = __nccwpck_require__(7631);
-// EXTERNAL MODULE: ../flux-spec/node_modules/@noble/hashes/utils.js
-var hashes_utils = __nccwpck_require__(31);
 ;// CONCATENATED MODULE: ../flux-spec/node_modules/@noble/hashes/hmac.js
 /**
  * HMAC: RFC2104 message authentication code.
@@ -49303,7 +58188,7 @@ var hashes_utils = __nccwpck_require__(31);
  * Accepts any byte key, although RFC 2104 §3 recommends keys at least
  * `HashLen` bytes long.
  */
-class _HMAC {
+class hmac_HMAC {
     oHash;
     iHash;
     blockLen;
@@ -49381,8 +58266,8 @@ class _HMAC {
     }
 }
 const hmac_hmac = /* @__PURE__ */ (() => {
-    const hmac_ = ((hash, key, message) => new _HMAC(hash, key).update(message).digest());
-    hmac_.create = (hash, key) => new _HMAC(hash, key);
+    const hmac_ = ((hash, key, message) => new hmac_HMAC(hash, key).update(message).digest());
+    hmac_.create = (hash, key) => new hmac_HMAC(hash, key);
     return hmac_;
 })();
 //# sourceMappingURL=hmac.js.map
@@ -49427,7 +58312,7 @@ var curve = __nccwpck_require__(865);
 // but the `num` sign depends on the basis, not on the secret value.
 // Exact half-way cases round away from zero, which keeps the split symmetric
 // around the reduced-basis boundaries used by endomorphism decomposition.
-const divNearest = (num, den) => (num + (num >= 0 ? den : -den) / _2n) / den;
+const divNearest = (num, den) => (num + (num >= 0 ? den : -den) / weierstrass_2n) / den;
 /** Splits scalar for GLV endomorphism. */
 function _splitEndoScalar(k, basis, n) {
     // Split scalar into two such that part is ~half bits: `abs(part) < sqrt(N)`
@@ -49435,7 +58320,7 @@ function _splitEndoScalar(k, basis, n) {
     // Callers must provide a reduced GLV basis whose vectors satisfy
     // `a + b * lambda ≡ 0 (mod n)`; this helper only sees the basis and `n`.
     // Reject unreduced scalars instead of silently treating them mod n.
-    (0,curves_utils/* aInRange */.aK)('scalar', k, _0n, n);
+    (0,curves_utils/* aInRange */.aK)('scalar', k, weierstrass_0n, n);
     // TODO: verifyScalar function which consumes lambda
     const [[a1, b1], [a2, b2]] = basis;
     const c1 = divNearest(b2 * k, n);
@@ -49444,8 +58329,8 @@ function _splitEndoScalar(k, basis, n) {
     // If we do `k1 mod N`, we'll get big scalar (`> sqrt(N)`): so, we do cheaper negation instead.
     let k1 = k - c1 * a1 - c2 * a2;
     let k2 = -c1 * b1 - c2 * b2;
-    const k1neg = k1 < _0n;
-    const k2neg = k2 < _0n;
+    const k1neg = k1 < weierstrass_0n;
+    const k2neg = k2 < weierstrass_0n;
     if (k1neg)
         k1 = -k1;
     if (k2neg)
@@ -49453,8 +58338,8 @@ function _splitEndoScalar(k, basis, n) {
     // Double check that resulting scalar less than half bits of N: otherwise wNAF will fail.
     // This should only happen on wrong bases.
     // Also, the math inside is complex enough that this guard is worth keeping.
-    const MAX_NUM = (0,curves_utils/* bitMask */.OG)(Math.ceil((0,curves_utils/* bitLen */.dJ)(n) / 2)) + _1n; // Half bits of N
-    if (k1 < _0n || k1 >= MAX_NUM || k2 < _0n || k2 >= MAX_NUM) {
+    const MAX_NUM = (0,curves_utils/* bitMask */.OG)(Math.ceil((0,curves_utils/* bitLen */.dJ)(n) / 2)) + weierstrass_1n; // Half bits of N
+    if (k1 < weierstrass_0n || k1 >= MAX_NUM || k2 < weierstrass_0n || k2 >= MAX_NUM) {
         throw new Error('splitScalar (endomorphism): failed for k');
     }
     return { k1neg, k1, k2neg, k2 };
@@ -49581,7 +58466,7 @@ const DER = {
         encode(num) {
             const { Err: E } = DER;
             (0,curves_utils/* abignumber */.Nf)(num);
-            if (num < _0n)
+            if (num < weierstrass_0n)
                 throw new E('integer: negative integers are not allowed');
             let hex = (0,curves_utils/* numberToHexUnpadded */.zW)(num);
             // Pad with zero byte if negative flag is present
@@ -49629,7 +58514,7 @@ Object.freeze(DER._int);
 Object.freeze(DER);
 // Be friendly to bad ECMAScript parsers by not using bigint literals
 // prettier-ignore
-const _0n = /* @__PURE__ */ BigInt(0), _1n = /* @__PURE__ */ BigInt(1), _2n = /* @__PURE__ */ BigInt(2), _3n = /* @__PURE__ */ BigInt(3), _4n = /* @__PURE__ */ BigInt(4);
+const weierstrass_0n = /* @__PURE__ */ BigInt(0), weierstrass_1n = /* @__PURE__ */ BigInt(1), weierstrass_2n = /* @__PURE__ */ BigInt(2), _3n = /* @__PURE__ */ BigInt(3), _4n = /* @__PURE__ */ BigInt(4);
 /**
  * Creates weierstrass Point constructor, based on specified curve options.
  *
@@ -50054,9 +58939,9 @@ function weierstrass(params, extraOpts = {}) {
             // Reducing them mod n would turn bad caller input into an accidental identity point.
             if (!Fn.isValid(sc))
                 throw new RangeError('invalid scalar: out of range'); // 0 is valid
-            if (sc === _0n || p.is0())
+            if (sc === weierstrass_0n || p.is0())
                 return Point.ZERO; // 0
-            if (sc === _1n)
+            if (sc === weierstrass_1n)
                 return p; // 1
             if (wnaf.hasCache(this))
                 return this.multiply(sc); // precomputes
@@ -50103,7 +58988,7 @@ function weierstrass(params, extraOpts = {}) {
          */
         isTorsionFree() {
             const { isTorsionFree } = extraOpts;
-            if (cofactor === _1n)
+            if (cofactor === weierstrass_1n)
                 return true;
             if (isTorsionFree)
                 return isTorsionFree(Point, this);
@@ -50111,7 +58996,7 @@ function weierstrass(params, extraOpts = {}) {
         }
         clearCofactor() {
             const { clearCofactor } = extraOpts;
-            if (cofactor === _1n)
+            if (cofactor === weierstrass_1n)
                 return this; // Fast-path
             if (clearCofactor)
                 return clearCofactor(Point, this);
@@ -50121,7 +59006,7 @@ function weierstrass(params, extraOpts = {}) {
             return this.multiplyUnsafe(cofactor);
         }
         isSmallOrder() {
-            if (cofactor === _1n)
+            if (cofactor === weierstrass_1n)
                 return this.is0(); // Fast-path
             return this.clearCofactor().is0();
         }
@@ -50178,20 +59063,20 @@ function SWUFpSqrtRatio(Fp, Z) {
     const F = validateField(Fp);
     // Generic implementation
     const q = F.ORDER;
-    let l = _0n;
-    for (let o = q - _1n; o % _2n === _0n; o /= _2n)
-        l += _1n;
+    let l = weierstrass_0n;
+    for (let o = q - weierstrass_1n; o % weierstrass_2n === weierstrass_0n; o /= weierstrass_2n)
+        l += weierstrass_1n;
     const c1 = l; // 1. c1, the largest integer such that 2^c1 divides q - 1.
     // We need 2n ** c1 and 2n ** (c1-1). We can't use **; but we can use <<.
     // 2n ** c1 == 2n << (c1-1)
-    const _2n_pow_c1_1 = _2n << (c1 - _1n - _1n);
-    const _2n_pow_c1 = _2n_pow_c1_1 * _2n;
-    const c2 = (q - _1n) / _2n_pow_c1; // 2. c2 = (q - 1) / (2^c1)  # Integer arithmetic
-    const c3 = (c2 - _1n) / _2n; // 3. c3 = (c2 - 1) / 2            # Integer arithmetic
-    const c4 = _2n_pow_c1 - _1n; // 4. c4 = 2^c1 - 1                # Integer arithmetic
+    const _2n_pow_c1_1 = weierstrass_2n << (c1 - weierstrass_1n - weierstrass_1n);
+    const _2n_pow_c1 = _2n_pow_c1_1 * weierstrass_2n;
+    const c2 = (q - weierstrass_1n) / _2n_pow_c1; // 2. c2 = (q - 1) / (2^c1)  # Integer arithmetic
+    const c3 = (c2 - weierstrass_1n) / weierstrass_2n; // 3. c3 = (c2 - 1) / 2            # Integer arithmetic
+    const c4 = _2n_pow_c1 - weierstrass_1n; // 4. c4 = 2^c1 - 1                # Integer arithmetic
     const c5 = _2n_pow_c1_1; // 5. c5 = 2^(c1 - 1)                  # Integer arithmetic
     const c6 = F.pow(Z, c2); // 6. c6 = Z^c2
-    const c7 = F.pow(Z, (c2 + _1n) / _2n); // 7. c7 = Z^((c2 + 1) / 2)
+    const c7 = F.pow(Z, (c2 + weierstrass_1n) / weierstrass_2n); // 7. c7 = Z^((c2 + 1) / 2)
     // RFC 9380 Appendix F.2.1.1 defines sqrt_ratio(u, v) only for v != 0.
     // We keep v=0 on the regular result path with isValid=false instead of
     // throwing so the helper stays closer to the RFC's fixed control flow.
@@ -50213,9 +59098,9 @@ function SWUFpSqrtRatio(Fp, Z) {
         tv3 = F.cmov(tv2, tv3, isQR); // 15. tv3 = CMOV(tv2, tv3, isQR)
         tv4 = F.cmov(tv5, tv4, isQR); // 16. tv4 = CMOV(tv5, tv4, isQR)
         // 17. for i in (c1, c1 - 1, ..., 2):
-        for (let i = c1; i > _1n; i--) {
-            let tv5 = i - _2n; // 18.    tv5 = i - 2
-            tv5 = _2n << (tv5 - _1n); // 19.    tv5 = 2^tv5
+        for (let i = c1; i > weierstrass_1n; i--) {
+            let tv5 = i - weierstrass_2n; // 18.    tv5 = i - 2
+            tv5 = weierstrass_2n << (tv5 - weierstrass_1n); // 19.    tv5 = 2^tv5
             let tvv5 = F.pow(tv4, tv5); // 20.    tv5 = tv4^tv5
             const e1 = F.eql(tvv5, F.ONE); // 21.    e1 = tv5 == 1
             tv2 = F.mul(tv3, tv1); // 22.    tv2 = tv3 * tv1
@@ -50510,9 +59395,9 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
     // format only stores one overflow bit, so it can only distinguish q.x = r from q.x = r + n.
     // A third lift would have the form q.x = r + 2n. Since valid ECDSA r is in 1..n-1, the
     // smallest such lift is 1 + 2n, not 2n.
-    const hasLargeRecoveryLifts = CURVE_ORDER * _2n + _1n < Fp.ORDER;
+    const hasLargeRecoveryLifts = CURVE_ORDER * weierstrass_2n + weierstrass_1n < Fp.ORDER;
     function isBiggerThanHalfOrder(number) {
-        const HALF = CURVE_ORDER >> _1n;
+        const HALF = CURVE_ORDER >> weierstrass_1n;
         return number > HALF;
     }
     function validateRS(title, num) {
@@ -50653,7 +59538,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
     // Pads output with zero as per spec.
     /** Converts to bytes. Checks if num in `[0..ORDER_MASK-1]` e.g.: `[0..2^256-1]`. */
     function int2octets(num) {
-        (0,curves_utils/* aInRange */.aK)('num < 2^' + fnBits, num, _0n, ORDER_MASK);
+        (0,curves_utils/* aInRange */.aK)('num < 2^' + fnBits, num, weierstrass_0n, ORDER_MASK);
         return Fn.toBytes(num);
     }
     function validateMsgAndHash(message, prehash) {
@@ -50705,12 +59590,12 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
             const ik = Fn.inv(k); // k^-1 mod n
             const q = Point.BASE.multiply(k).toAffine(); // q = k⋅G
             const r = Fn.create(q.x); // r = q.x mod n
-            if (r === _0n)
+            if (r === weierstrass_0n)
                 return;
             const s = Fn.create(ik * Fn.create(m + r * d)); // s = k^-1(m + rd) mod n
-            if (s === _0n)
+            if (s === weierstrass_0n)
                 return;
-            let recovery = (q.x === r ? 0 : 2) | Number(q.y & _1n); // recovery bit (2 or 3 when q.x>n)
+            let recovery = (q.x === r ? 0 : 2) | Number(q.y & weierstrass_1n); // recovery bit (2 or 3 when q.x>n)
             let normS = s;
             if (lowS && isBiggerThanHalfOrder(s)) {
                 normS = Fn.neg(s); // if lowS was passed, ensure s is always in the bottom half of N
@@ -51354,6 +60239,7 @@ function signBtcMessage(message, privateKey, { compressed = true } = {}) {
 
 
 
+
 ;// CONCATENATED MODULE: ../flux-cloud/dist/signer.js
 /**
  * Signers. flux-cloud holds no private key: a deployment is handed an owner
@@ -51783,17 +60669,20 @@ function draftPayment({ chain, payer, amountSat, hash, utxos, height, maxFeeSat 
 var spec_backend_src = __nccwpck_require__(3659);
 ;// CONCATENATED MODULE: ../flux-cloud/dist/enterprise.js
 /**
- * Enterprise (private) specifications.
+ * Private (sealed) specifications.
  *
  * A v8 enterprise app publishes an empty `compose` and carries the real
  * components and contacts sealed to a node key for that owner and app.
  * flux-spec owns the format: a private spec is written as
  * `SealedSpecV8.fromSpec(spec, EnterpriseSealProvider)`. Only ArcaneOS nodes
- * hold the private half, so only they can validate or accept one.
+ * hold the private half, so only they can validate, accept or open one.
  *
- * Reading one back is the owner-authenticated node path below: the node opens
- * the spec and re-encrypts it for a one-off AES key of ours.
+ * Its owner reads one back from an ArcaneOS node over the channel its sealed
+ * form names: `fetchPrivateSpec` (enterprise key) has the node re-encrypt the
+ * components and contacts for a one-off AES key of ours; `fetchSpecView` (HPKE
+ * view) has it seal the whole canonical spec to a throwaway key the owner signs.
  */
+
 
 
 
@@ -51849,6 +60738,35 @@ async function fetchPrivateSpec(node, session, owner, name) {
         throw new Error(`Node returned no enterprise payload for ${name}`);
     const parsed = JSON.parse(decryptSessionPayload(spec.enterprise, aesKey));
     return { compose: parsed.compose ?? [], contacts: parsed.contacts ?? [] };
+}
+/**
+ * Fetch the canonical cleartext of a private app as its owner. The owner signs
+ * a throwaway X25519 key; the node checks the session is the app owner and the
+ * key is the owner's, opens the spec and HPKE-seals its canonical form to that
+ * key, bound to `name` and the time it sealed it. Only ArcaneOS nodes can do this.
+ */
+async function fetchSpecView(node, session, owner, name) {
+    const viewer = await HpkeTransportProvider.create();
+    const publicKey = viewer.publicKey;
+    const signedAt = Math.floor(Date.now() / 1000);
+    const signature = await owner.signMessage((0,spec_src/* buildViewerKeyMessage */.dFm)({ appName: name, publicKey, timestamp: signedAt }));
+    const view = await node.get(`/apps/appspecifications/${encodeURIComponent(name)}/true`, {
+        session,
+        headers: {
+            'flux-transport-pubkey': Buffer.from(publicKey).toString('base64'),
+            'flux-transport-pubkey-signature': signature,
+            'flux-transport-pubkey-timestamp': String(signedAt),
+        },
+        timeoutMs: 60000,
+    });
+    if (!view.transportEncrypted)
+        throw new Error(`Node returned no sealed view of ${name}`);
+    const plaintext = await viewer.open({
+        envelope: spec_src/* TransportEnvelope */.Gjj.fromJSON(view.transportEncrypted),
+        aad: (0,spec_src/* buildSpecViewAad */.pEZ)({ appName: name, timestamp: view.timestamp }),
+        info: spec_src/* SPEC_VIEW_INFO */.ltj,
+    });
+    return JSON.parse(Buffer.from(plaintext).toString('utf8'));
 }
 //# sourceMappingURL=enterprise.js.map
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/features/registry.js
@@ -53029,7 +61947,7 @@ function parse(bytes) {
  * @param {number} opts.fluxUsdPriceE4 - FLUX/USD × 10000, uint32
  * @returns {Uint8Array} 8-byte payload
  */
-function encode({ timestamp, fluxUsdPriceE4 }) {
+function RateMessage_encode({ timestamp, fluxUsdPriceE4 }) {
   if (!Number.isInteger(timestamp) || timestamp < 0 || timestamp > 0xffffffff) {
     throw new TypeError(
       `RateMessage.encode: timestamp must be a uint32 (0..${0xffffffff}), got ${timestamp}`,
@@ -55015,11 +63933,11 @@ const PAYMENT_FINAL_AFTER_BLOCKS = VOID_WINDOW_OPENS_AFTER_BLOCKS + VOID_WINDOW_
 
 const HEX_HASH = /^[0-9a-f]{64}$/;
 
-function bytesToHex(bytes) {
+function UnclaimedPaymentMessage_bytesToHex(bytes) {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-function hexToBytes(hex) {
+function UnclaimedPaymentMessage_hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
   return out;
@@ -55076,7 +63994,7 @@ function UnclaimedPaymentMessage_parse(bytes) {
   const hash = bytes.slice(1, 1 + APP_MESSAGE_HASH_LENGTH);
   return {
     hash,
-    hashHex: bytesToHex(hash),
+    hashHex: UnclaimedPaymentMessage_bytesToHex(hash),
     bytesConsumed: UNCLAIMED_PAYMENT_MESSAGE_LENGTH,
   };
 }
@@ -55095,7 +64013,7 @@ function UnclaimedPaymentMessage_encode({ hash }) {
     if (!HEX_HASH.test(hash.toLowerCase())) {
       throw new Error(`UnclaimedPaymentMessage.encode: hash must be ${APP_MESSAGE_HASH_LENGTH} bytes as 64 hex characters, got ${JSON.stringify(hash)}`);
     }
-    hashBytes = hexToBytes(hash.toLowerCase());
+    hashBytes = UnclaimedPaymentMessage_hexToBytes(hash.toLowerCase());
   }
   if (!(hashBytes instanceof Uint8Array)) {
     throw new TypeError('UnclaimedPaymentMessage.encode: hash must be a Uint8Array or a hex string');
@@ -55930,7 +64848,7 @@ function buildModifierMessage(fields) {
 }
 
 function buildRateMessage({ fluxUsdPriceE4, timestamp = Math.floor(Date.now() / 1000) }) {
-  const bytes = encode({ timestamp, fluxUsdPriceE4 });
+  const bytes = RateMessage_encode({ timestamp, fluxUsdPriceE4 });
   return result(bytes, {
     type: 'RateMessage',
     versionByte: 0x03,
@@ -58258,6 +67176,46 @@ async function selectNodes(settings, { arcane = false, count = 3, log = () => { 
 function isNodeSideFailure(error) {
     const message = error instanceof Error ? error.message : String(error);
     return /Unavailable|still reconciling|ECONNRESET|ECONNREFUSED|timeout|timed out|HTTP 5\d\d|fetch failed/i.test(message);
+}
+/** How an owner reads a sealed spec back from a node, for each way flux-spec says one is viewed. */
+const VIEWERS = {
+    [spec_backend_src/* VIEW_MECHANISM */.Y.ENTERPRISE_KEY]: async (node, owner, published) => {
+        const session = await currentSession(owner);
+        const { compose, contacts } = await fetchPrivateSpec(node, session, published.owner, published.name);
+        return { ...published, compose, contacts, enterprise: '' };
+    },
+    [spec_backend_src/* VIEW_MECHANISM */.Y.HPKE_VIEW]: async (node, owner, published) => fetchSpecView(node, await currentSession(owner), owner, published.name),
+};
+/**
+ * A published specification in the clear, as its owner reads it. A cleartext
+ * one is read as published. A sealed one is opened by an ArcaneOS node and
+ * handed back over the channel its sealed form names (`viewMechanism`); only
+ * the app's owner can ask.
+ */
+async function openPublishedSpec(settings, owner, published, log = () => { }) {
+    const registered = spec_backend_src/* RegisteredSpec */.uZ.deserialize(published, { chain: settings.chain });
+    if (!registered.isEncrypted)
+        return registered.spec;
+    const mechanism = registered.spec.viewMechanism;
+    const view = mechanism === undefined ? undefined : VIEWERS[mechanism];
+    if (!view) {
+        throw new Error(`${published.name} is sealed for viewing by ${String(mechanism)}, which flux-cloud cannot open.`);
+    }
+    let lastError;
+    for (const source of await selectNodes(settings, { arcane: true, log })) {
+        for (const node of await source()) {
+            try {
+                return (0,spec_backend_src/* deserializeSpec */.lH)(await view(node, owner, published), { chain: settings.chain });
+            }
+            catch (error) {
+                lastError = error;
+                if (!isNodeSideFailure(error))
+                    throw error;
+                log(`${node.baseUrl} could not open ${published.name} (${error.message}), trying another node`);
+            }
+        }
+    }
+    throw new Error(`No node could open ${published.name}: ${lastError instanceof Error ? lastError.message : String(lastError)}. Try again in a minute.`);
 }
 /**
  * Everything needed to decide whether a deployment can proceed, without
@@ -66396,10 +75354,11 @@ const OUTPOINT_RE = /^[0-9a-f]{64}:\d{1,5}$/;
 __nccwpck_require__.d(__webpack_exports__, {
   uZ: () => (/* reexport */ RegisteredSpec),
   EX: () => (/* reexport */ SealedSpecV8),
+  Y: () => (/* reexport */ VIEW_MECHANISM),
   lH: () => (/* reexport */ deserializeSpec_deserializeSpec)
 });
 
-// UNUSED EXPORTS: APPLIED, ARCANE_ATTEST_DOMAIN, ARCANE_ATTEST_PURPOSE, AppComponentFlat, AppComponentV4, AppComponentV5, AppComponentV6, AppComponentV7, AppComponentV8, AppDecision, AppDecisions, AppEvent, AppEventLegacy, AppMessage, AppMessages, AppRegistry, COMPONENT_RESOURCE_FIELDS, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR, CONTENTS_FIELDS, CanonicalInvariantError, ConfirmedAppEvent, ContentManifest, ContentManifests, CryptoProvider, DECISION_FIELDS, DeploymentComponent, DeploymentSpec, FORWARDED_FOR_MAX, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8, HOSTED_DERIVED_FIELDS, HOSTED_FIELDS, HOSTED_LEGACY_FIELDS, HostedInstance, HostedInstances, INGRESS_ATTEST_DOMAIN, INGRESS_SEAL_ALG, INGRESS_SEAL_VERSION, IngressAttestation, InstanceResourceStore, InstanceResources, LABEL_KEYS, LABEL_NAMESPACE, LEGACY_LABEL_KEYS, LEGACY_PRIMARY_SOURCE, MANIFEST_RECORD_FIELDS, MESSAGE_DERIVED_FIELDS, NAME_HOLD_SECONDS, OpenedSpec, PAYMENT_FIELDS, PAYMENT_WINDOW_MS, POOL_FIELDS, REFUSED, REGISTRATION, REGISTRY_DERIVED_FIELDS, RESOURCES_DERIVED_FIELDS, RESOURCES_DOCUMENT_FIELDS, RULE_VERSION, SEAL_PURPOSE, SECP256K1_HALF_N, SECP256K1_N, SIGNED_AHEAD_MS, SealedSpecBase, SealedSpecV9, SignedAppEvent, StorageProvider, TLS_CERT_FILE, TLS_KEY_FILE, UPDATE, USER_AGENT_MAX, VIEW_MECHANISM, ValidationError, assertBindsAad, assertCanonicalRS, assertScalarsInRange, assertSealedEnvelope, assertUpdateInvariants, authorizeAppEvent, buildArcaneAttestMessage, buildArcaneAttestPayload, buildIngressAttestMessage, computeMessageHash, computeMessageHashV2, convertGeolocation, decideName, decodeEthV, decodeP2pkhHeader, envelopeHash, ethRecoveryId, fitResources, fromLegacy, hostTlsDir, identityLabels, isCanonicalSignature, nobleCurve, openIngressNote, parseContainerData, priceMoment, queryMatches, readAppPayment, readLabel, recoverBtcAddress, recoverEthAddress, recoverEventSigners, recoverSigners, replacedMessage, requiresBackendTls, seal, sealForStorage, sealIngressNote, shutdownBudgetLabels, signerAddress, unseal, verifierFromRecovered, verifyBtcMessage, verifyEthMessage, verifySignature
+// UNUSED EXPORTS: APPLIED, ARCANE_ATTEST_DOMAIN, ARCANE_ATTEST_PURPOSE, AppComponentFlat, AppComponentV4, AppComponentV5, AppComponentV6, AppComponentV7, AppComponentV8, AppDecision, AppDecisions, AppEvent, AppEventLegacy, AppMessage, AppMessages, AppRegistry, COMPONENT_RESOURCE_FIELDS, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR, CONTENTS_FIELDS, CanonicalInvariantError, ConfirmedAppEvent, ContentManifest, ContentManifests, CryptoProvider, DECISION_FIELDS, DeploymentComponent, DeploymentSpec, FORWARDED_FOR_MAX, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8, HOSTED_DERIVED_FIELDS, HOSTED_FIELDS, HOSTED_LEGACY_FIELDS, HostedInstance, HostedInstances, INGRESS_ATTEST_DOMAIN, INGRESS_SEAL_ALG, INGRESS_SEAL_VERSION, IngressAttestation, InstanceResourceStore, InstanceResources, LABEL_KEYS, LABEL_NAMESPACE, LEGACY_LABEL_KEYS, LEGACY_PRIMARY_SOURCE, MANIFEST_RECORD_FIELDS, MESSAGE_DERIVED_FIELDS, NAME_HOLD_SECONDS, OpenedSpec, PAYMENT_FIELDS, PAYMENT_WINDOW_MS, POOL_FIELDS, REFUSED, REGISTRATION, REGISTRY_DERIVED_FIELDS, RESOURCES_DERIVED_FIELDS, RESOURCES_DOCUMENT_FIELDS, RULE_VERSION, SEAL_PURPOSE, SECP256K1_HALF_N, SECP256K1_N, SIGNED_AHEAD_MS, SealedSpecBase, SealedSpecV9, SignedAppEvent, StorageProvider, TLS_CERT_FILE, TLS_KEY_FILE, UPDATE, USER_AGENT_MAX, ValidationError, assertBindsAad, assertCanonicalRS, assertScalarsInRange, assertSealedEnvelope, assertUpdateInvariants, authorizeAppEvent, buildArcaneAttestMessage, buildArcaneAttestPayload, buildIngressAttestMessage, computeMessageHash, computeMessageHashV2, convertGeolocation, decideName, decodeEthV, decodeP2pkhHeader, envelopeHash, ethRecoveryId, fitResources, fromLegacy, hostTlsDir, identityLabels, isCanonicalSignature, nobleCurve, openIngressNote, parseContainerData, priceMoment, queryMatches, readAppPayment, readLabel, recoverBtcAddress, recoverEthAddress, recoverEventSigners, recoverSigners, replacedMessage, requiresBackendTls, seal, sealForStorage, sealIngressNote, shutdownBudgetLabels, signerAddress, unseal, verifierFromRecovered, verifyBtcMessage, verifyEthMessage, verifySignature
 
 // EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 89 modules
 var src = __nccwpck_require__(4248);
@@ -83724,6 +92683,7 @@ function validateNodesStaticip(doc) {
 
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
+  Uyc: () => (/* reexport */ AES_GCM_NONCE_BYTES),
   qix: () => (/* reexport */ Chain_ATTESTATION_PURPOSE),
   xq6: () => (/* reexport */ Activation),
   qdX: () => (/* reexport */ AppComponentBase),
@@ -83745,12 +92705,17 @@ __nccwpck_require__.d(__webpack_exports__, {
   OvP: () => (/* reexport */ PricingModel),
   uWc: () => (/* reexport */ RESERVED_PLATFORM_TLS_PREFIX),
   iEd: () => (/* reexport */ RenewalVerdict),
+  ltj: () => (/* reexport */ SPEC_VIEW_INFO),
   sVU: () => (/* reexport */ STORED_RESOURCE_KEYS),
   gcB: () => (/* reexport */ ShutdownSettings),
   ZNV: () => (/* reexport */ SpecConstraintsV9),
   JWr: () => (/* reexport */ SyncMode),
   $SN: () => (/* reexport */ SyncSettings),
+  MPw: () => (/* reexport */ TRANSPORT_ALGORITHM),
+  Ato: () => (/* reexport */ TRANSPORT_EXPORT_LABEL),
   no1: () => (/* reexport */ constants_TRANSPORT_PURPOSE),
+  oIf: () => (/* reexport */ TransportCryptoProvider),
+  Gjj: () => (/* reexport */ TransportEnvelope),
   q$v: () => (/* reexport */ UpdatePolicy),
   B2v: () => (/* reexport */ V9_ACTIVATION),
   yI4: () => (/* reexport */ ValidationError_ValidationError),
@@ -83760,12 +92725,14 @@ __nccwpck_require__.d(__webpack_exports__, {
   I96: () => (/* reexport */ assertKnownPurpose),
   pT3: () => (/* reexport */ assertWireBounds),
   Tnb: () => (/* reexport */ base58CheckDecode),
-  Kp0: () => (/* reexport */ bytes_base64ToBytes),
+  Kp0: () => (/* reexport */ base64ToBytes),
   c42: () => (/* reexport */ brandClass),
   X8p: () => (/* reexport */ btcMagicHash),
   rEw: () => (/* reexport */ buildSignaturePayload),
   r85: () => (/* reexport */ buildSignaturePayloadV2),
-  ifM: () => (/* reexport */ bytes_bytesToBase64),
+  pEZ: () => (/* reexport */ buildSpecViewAad),
+  dFm: () => (/* reexport */ buildViewerKeyMessage),
+  ifM: () => (/* reexport */ bytesToBase64),
   djW: () => (/* reexport */ canonicalJson_canonicalJson),
   t1C: () => (/* reexport */ canonicalNodeAddress),
   QmX: () => (/* reexport */ componentHostDiskGb),
@@ -83800,7 +92767,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   pIM: () => (/* reexport */ ed25519_verifyEd25519)
 });
 
-// UNUSED EXPORTS: AES_GCM_NONCE_BYTES, AES_GCM_TAG_BYTES, APP_EVENT_SIG_DOMAIN, APP_EVENT_SIG_SEPARATOR, APP_PAYMENTS_FROM, APP_PAYMENT_ADDRESSES, ARCANE_REQUIRING_FEATURES, AppComponentV9, Assignment, AttestedTransportKey, BLOCKS_ALLOWANCE_INTERVAL, CONTENT_LOCATOR_AAD_REF, CanonicalInvariantError, DEFAULT_NODE_API_PORT, DatadogTelemetry, Dependency, ED25519_PUBKEY_BYTES, ED25519_SIGNATURE_BYTES, ENCRYPTION_FORCING_FEATURES, EXPIRE_INTERVAL_DROPPED, FEATURE_COUNT_KEYS, FEATURE_FLAGS, FEATURE_SUMMARY_KEYS, FLUXDRIVE_ARCANE_DOMAINS, GENERATION_RECORD_DOMAIN, GENERATION_ROLES, HAProxyHttpLoadBalancer, HAProxyTcpLoadBalancer, HeightSchedule, IDENTITY_MAJOR, LEGACY_STAGING_ENTRY_PATTERN, LivenessProbe, LoadBalancerProvider, MAX_DOCUMENT_DEPTH, MAX_MANIFEST_SLOTS, MESH_NODE_SLOT, MeshPort, NodeTierBase, NodeTierV9, OtlpTelemetry, OwnerAuthorizedViewerKey, PHRASES, PLATFORM_VOLUME_ENTRIES, PowerDnsLoadBalancer, PreStopHook, RESERVED_KEY_NAMES, ROLLOUT_MAX_LEAD_SECONDS, ROLLOUT_MAX_STAGGER_SECONDS, ROLLOUT_MIN_LEAD_SECONDS, ReplicaOverride, SEALED_SLOTS_KEY, SPEC_VIEW_INFO, SealProvider, SpecConstraintsBase, TRANSPORT_ALGORITHM, TRANSPORT_ATTESTATION_MAX_AGE_MS, TRANSPORT_ATTEST_DOMAIN, TRANSPORT_EXPORT_LABEL, TRANSPORT_INFO, TelemetryProvider, TransportCryptoProvider, TransportEnvelope, TransportRecipient, VIEWER_KEY_DOMAIN, VIEWER_KEY_MAX_AGE_MS, X25519_PUBKEY_BYTES, appIdentityFromUuid, appNetworkNameFor, appUuid, arcaneSignedMessage, assertBindsAad, assertByteCap, assertEd25519Agrees, assertExpireWithinAllowance, assertMaxDepth, assertPairedSurrogates, assertValidContentManifest, attestationDigest, attestationMessage, authorizeViewerKey, base32Encode, base58CheckEncode, base58Decode, base58Encode, blobKeepDigest, blobUploadDigest, boundHostPorts, buildContentTransportAad, buildSpecViewAad, buildTransportAad, buildViewerKeyMessage, canonicalContentManifest, compareOwnerSigned, componentContinuations, componentDependencyEdges, componentKeysFor, containerHostnameFor, contentManifestHash, contentManifestSealAad, deepMerge, featureSummary, findReservedKeys, formerNamesFor, generationRecordHash, generationRecordRank, generationRecordText, generationRecordWellFormed, hasIdentityR, hostDiskGb, isComponentKey, isPastExpiry, isPrimeOrderKey, keptLocatorsHash, manifestPutDigest, manifestRank, meshComponentSlot, networkAliasesFor, nodeAddressesMatch, normalizePgpSecret, outranks, ownerSignedIsValid, parseDuration, platformEnvNames, platformEnvTokenRe, qualifiedNetworkAliasesFor, readResourceField, registrationIdentity, replicaNamesOf, reportDuplicateCopy, sealedSlots, sharedKey, signedInOwnership, standingNames, standingNamesRefusal, substitutePlatformEnv, sumResourceTotals, v7SecretsRefusal, validateSchema, verifyTransportPubkeyAttestation, withinMaxDepth
+// UNUSED EXPORTS: AES_GCM_TAG_BYTES, APP_EVENT_SIG_DOMAIN, APP_EVENT_SIG_SEPARATOR, APP_PAYMENTS_FROM, APP_PAYMENT_ADDRESSES, ARCANE_REQUIRING_FEATURES, AppComponentV9, Assignment, AttestedTransportKey, BLOCKS_ALLOWANCE_INTERVAL, CONTENT_LOCATOR_AAD_REF, CanonicalInvariantError, DEFAULT_NODE_API_PORT, DatadogTelemetry, Dependency, ED25519_PUBKEY_BYTES, ED25519_SIGNATURE_BYTES, ENCRYPTION_FORCING_FEATURES, EXPIRE_INTERVAL_DROPPED, FEATURE_COUNT_KEYS, FEATURE_FLAGS, FEATURE_SUMMARY_KEYS, FLUXDRIVE_ARCANE_DOMAINS, GENERATION_RECORD_DOMAIN, GENERATION_ROLES, HAProxyHttpLoadBalancer, HAProxyTcpLoadBalancer, HeightSchedule, IDENTITY_MAJOR, LEGACY_STAGING_ENTRY_PATTERN, LivenessProbe, LoadBalancerProvider, MAX_DOCUMENT_DEPTH, MAX_MANIFEST_SLOTS, MESH_NODE_SLOT, MeshPort, NodeTierBase, NodeTierV9, OtlpTelemetry, OwnerAuthorizedViewerKey, PHRASES, PLATFORM_VOLUME_ENTRIES, PowerDnsLoadBalancer, PreStopHook, RESERVED_KEY_NAMES, ROLLOUT_MAX_LEAD_SECONDS, ROLLOUT_MAX_STAGGER_SECONDS, ROLLOUT_MIN_LEAD_SECONDS, ReplicaOverride, SEALED_SLOTS_KEY, SealProvider, SpecConstraintsBase, TRANSPORT_ATTESTATION_MAX_AGE_MS, TRANSPORT_ATTEST_DOMAIN, TRANSPORT_INFO, TelemetryProvider, TransportRecipient, VIEWER_KEY_DOMAIN, VIEWER_KEY_MAX_AGE_MS, X25519_PUBKEY_BYTES, appIdentityFromUuid, appNetworkNameFor, appUuid, arcaneSignedMessage, assertBindsAad, assertByteCap, assertEd25519Agrees, assertExpireWithinAllowance, assertMaxDepth, assertPairedSurrogates, assertValidContentManifest, attestationDigest, attestationMessage, authorizeViewerKey, base32Encode, base58CheckEncode, base58Decode, base58Encode, blobKeepDigest, blobUploadDigest, boundHostPorts, buildContentTransportAad, buildTransportAad, canonicalContentManifest, compareOwnerSigned, componentContinuations, componentDependencyEdges, componentKeysFor, containerHostnameFor, contentManifestHash, contentManifestSealAad, deepMerge, featureSummary, findReservedKeys, formerNamesFor, generationRecordHash, generationRecordRank, generationRecordText, generationRecordWellFormed, hasIdentityR, hostDiskGb, isComponentKey, isPastExpiry, isPrimeOrderKey, keptLocatorsHash, manifestPutDigest, manifestRank, meshComponentSlot, networkAliasesFor, nodeAddressesMatch, normalizePgpSecret, outranks, ownerSignedIsValid, parseDuration, platformEnvNames, platformEnvTokenRe, qualifiedNetworkAliasesFor, readResourceField, registrationIdentity, replicaNamesOf, reportDuplicateCopy, sealedSlots, sharedKey, signedInOwnership, standingNames, standingNamesRefusal, substitutePlatformEnv, sumResourceTotals, v7SecretsRefusal, validateSchema, verifyTransportPubkeyAttestation, withinMaxDepth
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/depth.js
 /**
@@ -84212,7 +93179,7 @@ function utf8ByteLength(s) {
  * @param {Uint8Array} bytes
  * @returns {string}
  */
-function bytes_bytesToBase64(bytes) {
+function bytesToBase64(bytes) {
   let binary = '';
   for (let i = 0; i < bytes.length; i += 1) {
     binary += String.fromCharCode(bytes[i]);
@@ -84225,7 +93192,7 @@ function bytes_bytesToBase64(bytes) {
  * @param {string} b64
  * @returns {Uint8Array}
  */
-function bytes_base64ToBytes(b64) {
+function base64ToBytes(b64) {
   const binary = atob(b64);
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
@@ -87203,7 +96170,7 @@ class Chain {
     for (const [purpose, key] of Object.entries(attestationKeys)) {
       if (!PURPOSES.has(purpose)) throw new TypeError(`Chain: "${purpose}" is not an attestation purpose`);
       let bytes;
-      try { bytes = bytes_base64ToBytes(key); } catch { bytes = null; }
+      try { bytes = base64ToBytes(key); } catch { bytes = null; }
       if (typeof key !== 'string' || !isPrimeOrderKey(bytes)) {
         throw new TypeError(`Chain: the ${purpose} attestation key must be a base64 prime-order Ed25519 key`);
       }
@@ -87235,7 +96202,7 @@ class Chain {
     if (!Object.hasOwn(this.#attestationKeys, purpose)) {
       throw new Error(`Chain.attestationKey: chain "${this.#name}" holds no ${purpose} attestation key`);
     }
-    return bytes_base64ToBytes(this.#attestationKeys[purpose]);
+    return base64ToBytes(this.#attestationKeys[purpose]);
   }
 
   /**
@@ -103215,7 +112182,7 @@ function totalStorage(comp) {
  * If a new suite is introduced, define a separate constant with a new `_v*`
  * suffix; do not overload this one.
  */
-const constants_TRANSPORT_ALGORITHM = 'HPKE-X25519-HKDF-SHA256-AES256GCM';
+const TRANSPORT_ALGORITHM = 'HPKE-X25519-HKDF-SHA256-AES256GCM';
 
 /**
  * HPKE `info` parameter for the app-submission direction (frontend → node).
@@ -103314,11 +112281,11 @@ const TRANSPORT_ATTESTATION_MAX_AGE_MS = (/* unused pure expression or super */ 
 const constants_X25519_PUBKEY_BYTES = 32;
 const constants_ED25519_SIGNATURE_BYTES = 64;
 const ED25519_PUBKEY_BYTES = 32;
-const constants_AES_GCM_TAG_BYTES = 16;
+const AES_GCM_TAG_BYTES = 16;
 // AES-256-GCM nonce length for the export-mode submission leg. Mirrors the
 // node-side aeadCrypto NONCE_BYTES so the envelope `nonce` validates identically
 // on both ends of the channel.
-const constants_AES_GCM_NONCE_BYTES = 12;
+const AES_GCM_NONCE_BYTES = 12;
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/TransportEnvelope.js
 
@@ -103382,9 +112349,9 @@ class TransportEnvelope {
     if (!(encapsulatedKey instanceof Uint8Array)) {
       throw new Error('TransportEnvelope: encapsulatedKey must be a Uint8Array');
     }
-    if (encapsulatedKey.length !== X25519_PUBKEY_BYTES) {
+    if (encapsulatedKey.length !== constants_X25519_PUBKEY_BYTES) {
       throw new Error(
-        `TransportEnvelope: encapsulatedKey must be ${X25519_PUBKEY_BYTES} bytes, got ${encapsulatedKey.length}`
+        `TransportEnvelope: encapsulatedKey must be ${constants_X25519_PUBKEY_BYTES} bytes, got ${encapsulatedKey.length}`
       );
     }
     if (nonce !== undefined && nonce !== null) {
@@ -103528,7 +112495,7 @@ function buildSpecViewAad({ appName, timestamp }) {
     throw new Error('buildSpecViewAad: timestamp must be a finite number');
   }
 
-  return utf8ToBytes(canonicalJson({ appName, timestamp }));
+  return (0,utils/* utf8ToBytes */.AI)(canonicalJson_canonicalJson({ appName, timestamp }));
 }
 
 /**
@@ -103587,7 +112554,7 @@ function buildContentTransportAad({ appName, ref, timestamp }) {
  */
 const MINT = Symbol('flux-spec transport recipient');
 
-class recipient_TransportRecipient {
+class TransportRecipient {
   #publicKey;
 
   constructor(token, publicKey) {
@@ -103601,7 +112568,7 @@ class recipient_TransportRecipient {
   get publicKey() { return Uint8Array.from(this.#publicKey); }
 }
 
-class AttestedTransportKey extends recipient_TransportRecipient {
+class AttestedTransportKey extends TransportRecipient {
   #appName;
   #fluxID;
   #timestamp;
@@ -103620,7 +112587,7 @@ class AttestedTransportKey extends recipient_TransportRecipient {
   get timestamp() { return this.#timestamp; }
 }
 
-class OwnerAuthorizedViewerKey extends recipient_TransportRecipient {
+class OwnerAuthorizedViewerKey extends TransportRecipient {
   #appName;
   #owner;
   #timestamp;
@@ -103639,7 +112606,7 @@ class OwnerAuthorizedViewerKey extends recipient_TransportRecipient {
   get timestamp() { return this.#timestamp; }
 }
 
-brandClass(recipient_TransportRecipient, 'TransportRecipient');
+brandClass(TransportRecipient, 'TransportRecipient');
 brandClass(AttestedTransportKey, 'AttestedTransportKey');
 brandClass(OwnerAuthorizedViewerKey, 'OwnerAuthorizedViewerKey');
 
@@ -103990,8 +112957,8 @@ function assertFields({ appName, publicKey, timestamp }) {
   if (typeof appName !== 'string' || appName === '' || appName.includes('|')) {
     throw new Error('viewer key: appName must be a non-empty string without "|"');
   }
-  if (!(publicKey instanceof Uint8Array) || publicKey.length !== X25519_PUBKEY_BYTES) {
-    throw new Error(`viewer key: publicKey must be a ${X25519_PUBKEY_BYTES}-byte Uint8Array`);
+  if (!(publicKey instanceof Uint8Array) || publicKey.length !== constants_X25519_PUBKEY_BYTES) {
+    throw new Error(`viewer key: publicKey must be a ${constants_X25519_PUBKEY_BYTES}-byte Uint8Array`);
   }
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) {
     throw new Error('viewer key: timestamp must be positive unix seconds');

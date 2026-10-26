@@ -16,8 +16,10 @@ export type Decision =
 export interface DecisionInput {
   /** flux-spec's canonical form of the specification to deploy. */
   local: Record<string, unknown>;
-  /** flux-spec's canonical form of the published specification; null when none is. */
+  /** flux-spec's canonical form of the published specification, in the clear; null when none is. */
   published: Record<string, unknown> | null;
+  /** Whether the specification is deployed sealed, and whether the published one is. */
+  sealed: { local: boolean; published: boolean };
   /** Seconds left of the published app's term. */
   secondsLeft: number | null;
   renewDays: number;
@@ -39,9 +41,18 @@ export function differences(a: unknown, b: unknown, path = ''): string[] {
   return JSON.stringify(a) === JSON.stringify(b) ? [] : [path || '(document)'];
 }
 
-export function decide({ local, published, secondsLeft, renewDays }: DecisionInput): Decision {
+export function decide({
+  local,
+  published,
+  sealed,
+  secondsLeft,
+  renewDays,
+}: DecisionInput): Decision {
   if (published === null) return { kind: 'register' };
-  const changes = differences(published, local);
+  const changes = [
+    ...(sealed.local === sealed.published ? [] : ['private']),
+    ...differences(published, local),
+  ];
   if (changes.length > 0) return { kind: 'update', changes };
   const daysLeft = Math.floor((secondsLeft ?? 0) / DAY_SECONDS);
   return daysLeft < renewDays ? { kind: 'renew', daysLeft } : { kind: 'unchanged', daysLeft };

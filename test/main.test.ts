@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
+import { Chain, FluxAppSpecBase, ValidationPurpose } from '@runonflux/flux-spec';
+import { deserializeSpec } from '@runonflux/flux-spec-backend';
 import {
   MAINNET_ENDPOINTS,
   generateIdentity,
   ownerSignerFromWif,
   paymentSignerFromWif,
+  sealPrivateSpec,
 } from '@runonflux/flux-cloud';
 import type { PublishedSpec, SpecDocument } from '@runonflux/flux-cloud';
 import { run, type Cloud, type Core } from '../src/main.js';
@@ -52,6 +56,22 @@ function v8App(over: Record<string, unknown> = {}): SpecDocument {
 const published = (over: Record<string, unknown> = {}): PublishedSpec =>
   ({ ...v8App(over), hash: 'a'.repeat(64), height: HEIGHT }) as PublishedSpec;
 
+const MAINNET = Chain.named('main');
+
+/** `doc` published private: sealed to a node key, as flux-cloud seals it. */
+async function publishedSealed(doc: SpecDocument): Promise<PublishedSpec> {
+  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const cleartext = FluxAppSpecBase.getVersionClass(doc.version)!.fromSubmission(doc, {
+    purpose: ValidationPurpose.REGISTRATION,
+    chain: MAINNET,
+  });
+  const sealed = await sealPrivateSpec(
+    cleartext,
+    publicKey.export({ type: 'spki', format: 'pem' }).toString(),
+  );
+  return { ...sealed, hash: 'a'.repeat(64), height: HEIGHT };
+}
+
 /** The GitHub Actions toolkit, recording what a run reports. */
 function fakeCore(inputs: Record<string, string>) {
   const outputs: Record<string, string> = {};
@@ -81,15 +101,26 @@ function fakeCore(inputs: Record<string, string>) {
 /** flux-cloud, answering from the state a test sets and recording what it is asked. */
 function fakeCloud({
   current = null as PublishedSpec | null,
+  /** What the owner reads back of `current`: `current` itself unless it is sealed. */
+  opened = null as SpecDocument | null,
   tipHeight = HEIGHT + DAY_BLOCKS,
   requiredFlux = 10,
   funded = true,
 } = {}) {
-  const calls: Record<string, unknown[][]> = { plan: [], execute: [], waitForApp: [] };
+  const calls: Record<string, unknown[][]> = {
+    plan: [],
+    execute: [],
+    waitForApp: [],
+    openPublishedSpec: [],
+  };
   const cloud: Cloud = {
     MAINNET_ENDPOINTS,
     api: (() => ({})) as unknown as Cloud['api'],
     publishedSpec: (async () => current) as Cloud['publishedSpec'],
+    openPublishedSpec: (async (...args: unknown[]) => {
+      calls.openPublishedSpec!.push(args);
+      return deserializeSpec(opened ?? current!, { chain: MAINNET });
+    }) as unknown as Cloud['openPublishedSpec'],
     chainTip: (async () => ({ height: tipHeight, time: 1_790_000_000 })) as Cloud['chainTip'],
     plan: (async (...args: unknown[]) => {
       calls.plan!.push(args);
@@ -224,4 +255,51 @@ test('reports an invalid specification field by field', async () => {
   const { core, failed } = fakeCore(KEYS);
   await run({ core, cloud: fakeCloud().cloud, read: read(v8App({ instances: 0 })) });
   assert.match(failed[0] ?? '', /^Specification is not valid:\n- instances: /);
+});
+
+test('leaves an unchanged private app alone, read back in the clear by its owner', async () => {
+  const { core, outputs, failed } = fakeCore({ ...KEYS, private: 'true' });
+  const current = await publishedSealed(v8App());
+  const { cloud, calls } = fakeCloud({ current, opened: v8App() });
+  await run({ core, cloud, read: read(v8App()) });
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.action, 'none');
+  const [, owner, asked] = calls.openPublishedSpec![0]!;
+  assert.equal((owner as { fluxId: string }).fluxId, OWNER.zelid);
+  assert.equal(asked, current);
+  assert.equal(calls.plan!.length, 0);
+});
+
+test('updates a changed private app, naming what changed', async () => {
+  const { core, outputs, failed, written } = fakeCore({ ...KEYS, private: 'true' });
+  const { cloud } = fakeCloud({ current: await publishedSealed(v8App()), opened: v8App() });
+  await run({ core, cloud, read: read(v8App({ instances: 5 })) });
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.action, 'update');
+  assert.ok(written.some((line) => line === 'instances'));
+});
+
+test('updates an app published in the clear that is to be private, and the other way round', async () => {
+  for (const [current, isPrivate] of [
+    [published(), 'true'],
+    [await publishedSealed(v8App()), 'false'],
+  ] as const) {
+    const { core, outputs, failed, written } = fakeCore({ ...KEYS, private: isPrivate });
+    const { cloud } = fakeCloud({ current, opened: v8App() });
+    await run({ core, cloud, read: read(v8App()) });
+    assert.deepEqual(failed, []);
+    assert.equal(outputs.action, 'update');
+    assert.ok(written.some((line) => line === 'private'));
+  }
+});
+
+test('fails with the reason a private app could not be read back', async () => {
+  const { core, failed } = fakeCore({ ...KEYS, private: 'true' });
+  const { cloud, calls } = fakeCloud({ current: await publishedSealed(v8App()) });
+  cloud.openPublishedSpec = async () => {
+    throw new Error('No node could open demo: busy. Try again in a minute.');
+  };
+  await run({ core, cloud, read: read(v8App()) });
+  assert.deepEqual(failed, ['No node could open demo: busy. Try again in a minute.']);
+  assert.equal(calls.plan!.length, 0);
 });

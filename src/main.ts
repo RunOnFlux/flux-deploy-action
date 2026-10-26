@@ -10,7 +10,12 @@ import { readFile } from 'fs/promises';
 import { Chain, FluxAppSpecBase, ValidationError, ValidationPurpose } from '@runonflux/flux-spec';
 import { RegisteredSpec } from '@runonflux/flux-spec-backend';
 import type * as FluxCloud from '@runonflux/flux-cloud';
-import type { FluxCloudSettings, PublishedSpec, SpecDocument } from '@runonflux/flux-cloud';
+import type {
+  FluxCloudSettings,
+  OwnerSigner,
+  PublishedSpec,
+  SpecDocument,
+} from '@runonflux/flux-cloud';
 import { readInputs, type ActionInputs } from './inputs.js';
 import { decide, type Decision } from './decide.js';
 
@@ -37,6 +42,7 @@ export type Cloud = Pick<
   | 'MAINNET_ENDPOINTS'
   | 'api'
   | 'publishedSpec'
+  | 'openPublishedSpec'
   | 'chainTip'
   | 'plan'
   | 'execute'
@@ -96,25 +102,30 @@ function localCanonical(doc: SpecDocument, owner: string, chain: Chain, height: 
 
 async function decideFor(
   doc: SpecDocument,
-  owner: string,
+  owner: OwnerSigner,
   published: PublishedSpec | null,
   inputs: ActionInputs,
   settings: FluxCloudSettings,
   cloud: Cloud,
+  log: (m: string) => void,
 ): Promise<Decision> {
   const tip = await cloud.chainTip(cloud.api(settings));
-  const local = localCanonical(doc, owner, settings.chain, tip.height);
-  if (!published)
-    return decide({ local, published: null, secondsLeft: null, renewDays: inputs.renewDays });
-  const registered = RegisteredSpec.deserialize(published, { chain: settings.chain });
-  if (registered.isEncrypted) {
-    throw new Error(
-      `${doc.name} is published sealed; comparing a private app with its specification is not supported yet.`,
-    );
+  const local = localCanonical(doc, owner.fluxId, settings.chain, tip.height);
+  if (!published) {
+    return decide({
+      local,
+      published: null,
+      sealed: { local: inputs.private, published: false },
+      secondsLeft: null,
+      renewDays: inputs.renewDays,
+    });
   }
+  const registered = RegisteredSpec.deserialize(published, { chain: settings.chain });
+  const readable = await cloud.openPublishedSpec(settings, owner, published, log);
   return decide({
     local,
-    published: registered.spec.toCanonical() ?? {},
+    published: readable.toCanonical() ?? {},
+    sealed: { local: inputs.private, published: registered.isEncrypted },
     secondsLeft: registered.remainingSeconds(tip.time, tip.height),
     renewDays: inputs.renewDays,
   });
@@ -160,7 +171,9 @@ export async function run({
       throw new Error(`${doc.name} is registered by ${published.owner}, not by this owner key.`);
     }
 
-    const decision = await decideFor(doc, signers.owner.fluxId, published, inputs, settings, cloud);
+    const decision = await decideFor(doc, signers.owner, published, inputs, settings, cloud, (m) =>
+      core.info(m),
+    );
     core.info(summariseDecision(decision));
     core.setOutput('action', decision.kind === 'unchanged' ? 'none' : decision.kind);
     const summary = core.summary.addHeading(`Flux deployment of ${doc.name}`, 2);

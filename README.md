@@ -6,10 +6,10 @@ It deploys version 1 to 8 specifications through [`@runonflux/flux-cloud`](../fl
 
 ## What a run does
 
-1. Reads the specification and the app published under its name.
+1. Reads the specification and the app published under its name. A private app's published specification is sealed: the owner key reads it back in the clear from an ArcaneOS node.
 2. Decides:
    - **register** — no app of this name is published;
-   - **update** — the published specification differs (the run names every field that does);
+   - **update** — the published specification differs, or is sealed when `private` says it should not be or the other way round (the run names every field that differs);
    - **renew** — it is unchanged but fewer than `renew-days` days of its term are left;
    - **none** — it is unchanged with enough of its term left. Nothing is planned or paid.
 3. Prices it, and writes the decision, the price and the payer's balance to the job summary.
@@ -86,7 +86,6 @@ Both are masked in the log. Store them as repository secrets.
 ## Not supported yet
 
 - Version 9 specifications: flux-cloud deploys versions 1 to 8.
-- Keeping a **private** app current: its published specification is sealed and is not yet compared with yours.
 
 ## Development
 

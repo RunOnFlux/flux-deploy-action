@@ -197,7 +197,7 @@ export async function run({
         { data: 'Cap', header: true },
       ],
       [
-        `${planned.quote.flux} FLUX ($${planned.quote.usd}), about ${planned.requiredFlux} FLUX with the fee`,
+        `${planned.quote.flux} FLUX${planned.quote.usd === null ? '' : ` ($${planned.quote.usd})`}, about ${planned.requiredFlux} FLUX with the fee`,
         planned.payer,
         `${planned.balanceFlux} FLUX`,
         inputs.maxFlux === null ? 'none' : `${inputs.maxFlux} FLUX`,
@@ -221,7 +221,9 @@ export async function run({
         `Deploying would cost about ${planned.requiredFlux} FLUX, more than max-flux (${inputs.maxFlux} FLUX); nothing was paid.`,
       );
     }
-    const result = await cloud.execute(settings, signers, planned, (m) => core.info(m));
+    const result = await cloud.execute(settings, signers, planned, (m) => core.info(m), {
+      maxFlux: inputs.maxFlux,
+    });
     core.setOutput('txid', result.txid);
     core.setOutput('message-hash', result.messageHash);
     core.setOutput('paid-flux', String(result.paidFlux));

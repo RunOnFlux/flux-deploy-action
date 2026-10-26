@@ -47545,10 +47545,10 @@ __nccwpck_require__.d(__webpack_exports__, {
 
 ;// CONCATENATED MODULE: external "fs/promises"
 const promises_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("fs/promises");
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 89 modules
-var src = __nccwpck_require__(4248);
-// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 57 modules
-var spec_backend_src = __nccwpck_require__(3659);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
+var src = __nccwpck_require__(2928);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 60 modules
+var spec_backend_src = __nccwpck_require__(9633);
 ;// CONCATENATED MODULE: ./src/inputs.ts
 /**
  * The action's inputs, read and refused here so that nothing past this point
@@ -47783,7 +47783,7 @@ async function run({ core, cloud, read = (path) => (0,promises_namespaceObject.r
                 { data: 'Cap', header: true },
             ],
             [
-                `${planned.quote.flux} FLUX ($${planned.quote.usd}), about ${planned.requiredFlux} FLUX with the fee`,
+                `${planned.quote.flux} FLUX${planned.quote.usd === null ? '' : ` ($${planned.quote.usd})`}, about ${planned.requiredFlux} FLUX with the fee`,
                 planned.payer,
                 `${planned.balanceFlux} FLUX`,
                 inputs.maxFlux === null ? 'none' : `${inputs.maxFlux} FLUX`,
@@ -47804,7 +47804,9 @@ async function run({ core, cloud, read = (path) => (0,promises_namespaceObject.r
         if (overCap) {
             throw new Error(`Deploying would cost about ${planned.requiredFlux} FLUX, more than max-flux (${inputs.maxFlux} FLUX); nothing was paid.`);
         }
-        const result = await cloud.execute(settings, signers, planned, (m) => core.info(m));
+        const result = await cloud.execute(settings, signers, planned, (m) => core.info(m), {
+            maxFlux: inputs.maxFlux,
+        });
         core.setOutput('txid', result.txid);
         core.setOutput('message-hash', result.messageHash);
         core.setOutput('paid-flux', String(result.paidFlux));
@@ -49098,7 +49100,6 @@ __nccwpck_require__.d(__webpack_exports__, {
   pricingContext: () => (/* reexport */ pricingContext),
   publishedSpec: () => (/* reexport */ publishedSpec),
   quoteFromNetwork: () => (/* reexport */ quoteFromNetwork),
-  sealPrivateSpec: () => (/* reexport */ sealPrivateSpec),
   selectInputs: () => (/* reexport */ selectInputs),
   selectNodes: () => (/* reexport */ selectNodes),
   selectSpendable: () => (/* reexport */ selectSpendable),
@@ -49131,8 +49132,8 @@ const MAINNET_ENDPOINTS = Object.freeze({
 //# sourceMappingURL=settings.js.map
 // EXTERNAL MODULE: ../flux-cloud/node_modules/@runonflux/utxo-lib/src/index.js
 var src = __nccwpck_require__(8543);
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 89 modules
-var spec_src = __nccwpck_require__(4248);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
+var spec_src = __nccwpck_require__(2928);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-crypto/src/EnterpriseSealProvider.js
 
 
@@ -60349,19 +60350,29 @@ async function currentSession(owner) {
  * Every FluxOS response is `{ status: 'success' | 'error', data }`; `unwrap`
  * turns the error shape into a thrown Error with the node's message.
  *
- * POST bodies are sent as text/plain, never application/json. FluxOS installs
- * `express.json()` globally, but the handlers this server needs
+ * v1 POST bodies are sent as text/plain, never application/json. FluxOS installs
+ * `express.json()` globally, but the v1 handlers this server needs
  * (/apps/appregister, /apps/appupdate, /apps/calculatefiatandfluxprice,
  * /apps/verifyapp*specifications, /apps/getpublickey) read the raw request
- * stream themselves. With a JSON content type the middleware has already
- * consumed the stream, the handler's 'end' listener never fires and the
- * request hangs until a gateway 504. The payload is still JSON text.
+ * stream themselves on nodes that have not moved them to `req.body`. With a
+ * JSON content type the middleware has already consumed the stream, the
+ * handler's 'end' listener never fires and the request hangs until a gateway
+ * 504. The payload is still JSON text.
+ *
+ * The /v2 surface takes JSON and answers `{ data, meta }`, or an HTTP error
+ * status with `{ error: { code, message, reason? } }` (`postV2`).
  */
 class FluxApiError extends Error {
     endpoint;
-    constructor(message, endpoint) {
+    code;
+    reason;
+    constructor(message, endpoint, 
+    /** A /v2 refusal's machine-readable code and, where it names one, its reason. */
+    code, reason) {
         super(message);
         this.endpoint = endpoint;
+        this.code = code;
+        this.reason = reason;
         this.name = 'FluxApiError';
     }
 }
@@ -60425,6 +60436,42 @@ class FluxClient {
     }
     async post(pathname, body, options = {}) {
         return unwrap(await this.raw('POST', pathname, { ...options, body }), pathname);
+    }
+    /**
+     * POST `body` as JSON to `/v2${pathname}` and answer the envelope's `data`. A
+     * refusal throws with the HTTP status, the code and the reason in the message
+     * and on the error.
+     */
+    async postV2(pathname, body, options = {}) {
+        const headers = { 'Content-Type': 'application/json' };
+        if (options.session)
+            headers.zelidauth = sessionHeader(options.session);
+        Object.assign(headers, options.headers ?? {});
+        const url = `${this.baseUrl}/v2${pathname}`;
+        let response;
+        try {
+            response = await fetch(url, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(options.timeoutMs ?? this.defaultTimeoutMs),
+            });
+        }
+        catch (error) {
+            throw new FluxApiError(`${url}: ${error.message}`, pathname);
+        }
+        const text = await response.text();
+        let payload;
+        try {
+            payload = JSON.parse(text);
+        }
+        catch {
+            throw new FluxApiError(`${url}: HTTP ${response.status} non-JSON response ${text.slice(0, 200)}`, pathname);
+        }
+        if (response.ok)
+            return payload.data;
+        const { code, message, reason } = payload.error ?? {};
+        throw new FluxApiError(`${url}: HTTP ${response.status} ${code ?? 'error'}${reason ? ` (${reason})` : ''}: ${message ?? text.slice(0, 200)}`, pathname, code, reason);
     }
 }
 /** FluxOS refuses registrations on nodes with fewer peers than this. */
@@ -60665,24 +60712,21 @@ function draftPayment({ chain, payer, amountSat, hash, utxos, height, maxFeeSat 
     };
 }
 //# sourceMappingURL=chain.js.map
-// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 57 modules
-var spec_backend_src = __nccwpck_require__(3659);
 ;// CONCATENATED MODULE: ../flux-cloud/dist/enterprise.js
 /**
  * Private (sealed) specifications.
  *
  * A v8 enterprise app publishes an empty `compose` and carries the real
  * components and contacts sealed to a node key for that owner and app.
- * flux-spec owns the format: a private spec is written as
- * `SealedSpecV8.fromSpec(spec, EnterpriseSealProvider)`. Only ArcaneOS nodes
- * hold the private half, so only they can validate, accept or open one.
+ * flux-spec owns the format: a private spec is an OpenedSpec, sealed as its
+ * message is built (deploy.ts). Only ArcaneOS nodes hold the private half, so
+ * only they can validate, accept or open one.
  *
  * Its owner reads one back from an ArcaneOS node over the channel its sealed
  * form names: `fetchPrivateSpec` (enterprise key) has the node re-encrypt the
  * components and contacts for a one-off AES key of ours; `fetchSpecView` (HPKE
  * view) has it seal the whole canonical spec to a throwaway key the owner signs.
  */
-
 
 
 
@@ -60695,12 +60739,6 @@ function toPublicKey(raw) {
 /** The node key a private app is sealed to, for one owner and app name. Needs the owner's session. */
 function appPublicKey(node, session, owner, name) {
     return node.post('/apps/getpublickey', { owner, name }, { session, timeoutMs: 60000 });
-}
-/** A cleartext spec sealed to `publicKey`: the private document its owner signs. */
-async function sealPrivateSpec(spec, publicKey) {
-    const sealer = await EnterpriseSealProvider.fromPublicKey(publicKey);
-    const sealed = await spec_backend_src/* SealedSpecV8 */.EX.fromSpec(spec, sealer);
-    return sealed.serialize();
 }
 /**
  * Decrypt a node's session-encrypted payload: base64(nonce(12) || ciphertext || tag(16))
@@ -60769,6 +60807,8 @@ async function fetchSpecView(node, session, owner, name) {
     return JSON.parse(Buffer.from(plaintext).toString('utf8'));
 }
 //# sourceMappingURL=enterprise.js.map
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 60 modules
+var spec_backend_src = __nccwpck_require__(9633);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/features/registry.js
 
 
@@ -67063,7 +67103,8 @@ function estimateQuote(spec, rates, fluxUsdRate, context) {
     };
 }
 function estimateUsd(spec, rates, context) {
-    return estimateQuote(spec, rates, 1, context).usd;
+    return engine(context, rates, 1).quote(priced(spec, context.chain), { height: context.height })
+        .usd;
 }
 // ---------------------------------------------------------------------------
 // Consensus floor. Guard only; never quoted.
@@ -67090,10 +67131,18 @@ function consensusMinimumFlux(spec, context) {
  *      the stored message, check the amount, and publish the app globally.
  *
  * If the payment never lands the message just expires and nothing is spent.
- * The amount paid is the Flux Cloud USD quote converted to FLUX. Consensus
- * would accept far less, but that minimum is checked here only as a guard:
- * underpaying it burns the FLUX with no refund, since the message is dropped
- * silently and the same hash cannot be paid twice.
+ *
+ * What is paid depends on the spec's pricing model. Under CHAIN_FLOOR (v1-v8)
+ * it is the Flux Cloud USD quote converted to FLUX; consensus would accept far
+ * less, and that minimum is checked only as a guard, since underpaying it
+ * burns the FLUX with no refund. Under UNIFIED (v9) the price is fixed by the
+ * message's signed time: the node quotes it for that time and exactly that is
+ * paid, mined before the quote's `payBy`.
+ *
+ * `plan` stamps nothing and holds no message: it checks the spec, has a node
+ * verify it and prices a message signed at that moment. `execute` stamps the
+ * message's time, builds and seals it, prices it at that time, and signs,
+ * submits and pays it, so a plan can be kept for any time before it is run.
  */
 
 
@@ -67102,9 +67151,16 @@ function consensusMinimumFlux(spec, context) {
 
 
 
+
 const TEMP_MESSAGE_TTL_MS = 3600 * 1000;
-const MESSAGE_VERSION = 1;
+/** What the payment transaction's own miner fee may take, on top of the price. */
 const FEE_ALLOWANCE_SAT = 100000;
+/**
+ * The time a UNIFIED payment is left to be mined in before its quote's
+ * `payBy`: forty 30-second blocks. A payment broadcast with less is refused,
+ * since one mined after `payBy` buys nothing and is not refunded.
+ */
+const PAYMENT_MARGIN_MS = 40 * 30 * 1000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 function api(settings) {
     return new FluxClient(settings.apiUrl, settings.requestTimeoutMs);
@@ -67179,12 +67235,12 @@ function isNodeSideFailure(error) {
 }
 /** How an owner reads a sealed spec back from a node, for each way flux-spec says one is viewed. */
 const VIEWERS = {
-    [spec_backend_src/* VIEW_MECHANISM */.Y.ENTERPRISE_KEY]: async (node, owner, published) => {
+    [spec_src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY]: async (node, owner, published) => {
         const session = await currentSession(owner);
         const { compose, contacts } = await fetchPrivateSpec(node, session, published.owner, published.name);
         return { ...published, compose, contacts, enterprise: '' };
     },
-    [spec_backend_src/* VIEW_MECHANISM */.Y.HPKE_VIEW]: async (node, owner, published) => fetchSpecView(node, await currentSession(owner), owner, published.name),
+    [spec_src/* VIEW_MECHANISM */.YaE.HPKE_VIEW]: async (node, owner, published) => fetchSpecView(node, await currentSession(owner), owner, published.name),
 };
 /**
  * A published specification in the clear, as its owner reads it. A cleartext
@@ -67197,7 +67253,7 @@ async function openPublishedSpec(settings, owner, published, log = () => { }) {
     if (!registered.isEncrypted)
         return registered.spec;
     const mechanism = registered.spec.viewMechanism;
-    const view = mechanism === undefined ? undefined : VIEWERS[mechanism];
+    const view = mechanism == null ? undefined : VIEWERS[mechanism];
     if (!view) {
         throw new Error(`${published.name} is sealed for viewing by ${String(mechanism)}, which flux-cloud cannot open.`);
     }
@@ -67218,55 +67274,119 @@ async function openPublishedSpec(settings, owner, published, log = () => { }) {
     throw new Error(`No node could open ${published.name}: ${lastError instanceof Error ? lastError.message : String(lastError)}. Try again in a minute.`);
 }
 /**
+ * The seal a private spec's message takes on `node`, by its view mechanism: the
+ * node key the app is sealed to under the enterprise key; a fresh transport
+ * provider and the network's attested transport key under the HPKE view.
+ * Undefined for a cleartext spec.
+ */
+async function sealOn(node, spec, owner, chain) {
+    if (!spec.isEncrypted)
+        return undefined;
+    if (spec.viewMechanism === spec_src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY) {
+        const key = await appPublicKey(node, await currentSession(owner), spec.owner, spec.name);
+        return { provider: await EnterpriseSealProvider.fromPublicKey(key) };
+    }
+    if (spec.viewMechanism === spec_src/* VIEW_MECHANISM */.YaE.HPKE_VIEW) {
+        const offered = await node.get(`/apps/transportpubkey/${encodeURIComponent(spec.name)}?fluxid=${encodeURIComponent(spec.owner)}`, { timeoutMs: 60000 });
+        const recipient = await (0,spec_src/* verifyTransportPubkeyAttestation */.zSJ)({
+            appName: spec.name,
+            fluxID: spec.owner,
+            publicKey: new Uint8Array(Buffer.from(offered.publicKey, 'base64')),
+            timestamp: offered.timestamp,
+            attestation: new Uint8Array(Buffer.from(offered.attestation, 'base64')),
+            chain,
+            maxAgeMs: spec_src/* TRANSPORT_ATTESTATION_MAX_AGE_MS */.hFN,
+        });
+        if (!recipient) {
+            throw new Error(`${node.baseUrl} offered a transport key for ${spec.name} the network did not attest; nothing was sent.`);
+        }
+        return { provider: await HpkeTransportProvider.create(), recipient };
+    }
+    throw new Error(`${spec.name} is a private spec viewed by ${String(spec.viewMechanism)}, which flux-cloud cannot seal.`);
+}
+/** The message for `prepared`'s spec signed at `timestamp`, sealed on `node` when the spec is private. */
+async function messageAt(settings, owner, node, fields, timestamp) {
+    const seal = await sealOn(node, fields.spec, owner, settings.chain);
+    return (0,spec_backend_src/* appEventFor */.rG)({
+        type: fields.action === 'update' ? spec_src/* TRANSPORT_PURPOSE */.no1.UPDATE : spec_src/* TRANSPORT_PURPOSE */.no1.REGISTER,
+        spec: fields.spec,
+        timestamp,
+        extend: fields.extend,
+        ...(seal ? { seal } : {}),
+    });
+}
+/** Has `node` check `message` as its submission will. */
+async function verifyOn(node, spec, message) {
+    if (spec.pricingModel === spec_src/* PricingModel */.OvP.UNIFIED) {
+        await node.postV2('/apps/verifications', message.verifyRequest(), { timeoutMs: 120000 });
+        return;
+    }
+    await node.post(message.type === spec_src/* TRANSPORT_PURPOSE */.no1.UPDATE
+        ? '/apps/verifyappupdatespecifications'
+        : '/apps/verifyappregistrationspecifications', message.verifyRequest(), { timeoutMs: 120000 });
+}
+async function unifiedPrice(node, message) {
+    const quoted = await node.postV2('/apps/quotes', message.verifyRequest(), { timeoutMs: 60000 });
+    return { sats: BigInt(quoted.fee), usd: quoted.usd, payBy: quoted.payBy };
+}
+/** A UNIFIED price as a Quote, over the term `spec` buys at `height`. */
+function unifiedQuote(price, spec, height) {
+    const flux = toFlux(Number(price.sats));
+    const months = Math.round((spec.termSeconds({ height }) / spec_src/* DEFAULT_LIFETIME_SECONDS */.cIk) * 100) / 100;
+    return {
+        usd: price.usd,
+        flux,
+        fluxDiscountPercent: 0,
+        expireBlocks: null,
+        months,
+        usdPerMonth: price.usd === null || months <= 0 ? price.usd : Math.round((price.usd / months) * 100) / 100,
+        fluxUsdRate: price.usd === null || flux <= 0 ? null : Number((price.usd / flux).toFixed(4)),
+        source: 'flux-cloud',
+    };
+}
+/**
  * Everything needed to decide whether a deployment can proceed, without
  * signing, spending or broadcasting anything. `input` is the complete cleartext
  * specification, owned by the owner signer's Flux ID; flux-spec judges it at
  * the chain's current height and throws its ValidationError when it is refused.
- * With `private`, what is verified, signed and paid for is that spec sealed to
- * the verifying node's key for this owner and app.
+ * With `private` it is validated as a private spec and every message for it is
+ * sealed for the network. `extend` has an update buy a new term.
  */
 async function plan(settings, signers, input, options = {}) {
     const { log = () => { } } = options;
     const isPrivate = options.private === true;
     const lb = api(settings);
-    const spec = { ...input, owner: signers.owner.fluxId };
+    const document = { ...input, owner: signers.owner.fluxId };
     const { blocks: height } = await lb.get('/daemon/getinfo', {
         timeoutMs: 20000,
     });
-    const cleartext = versionClass(spec.version).fromSubmission(spec, {
-        purpose: spec_src/* ValidationPurpose */.G0z.REGISTRATION,
-        chain: settings.chain,
-        height,
-    });
+    const context = { purpose: spec_src/* ValidationPurpose */.G0z.REGISTRATION, chain: settings.chain, height };
+    const spec = isPrivate
+        ? spec_src/* OpenedSpec */.Vdr.fromSubmission(document, context)
+        : versionClass(document.version).fromSubmission(document, context);
     const [previous, nodeSources] = await Promise.all([
-        publishedSpec(lb, spec.name),
+        publishedSpec(lb, document.name),
         selectNodes(settings, { arcane: isPrivate, log }),
     ]);
     const action = previous ? 'update' : 'register';
     if (previous && previous.owner !== signers.owner.fluxId) {
-        throw new Error(`${spec.name} is already registered on the network by ${previous.owner}. Pick another name.`);
+        throw new Error(`${document.name} is already registered on the network by ${previous.owner}. Pick another name.`);
     }
-    const verifyPath = action === 'update'
-        ? '/apps/verifyappupdatespecifications'
-        : '/apps/verifyappregistrationspecifications';
+    const extend = action === 'register' || options.extend === true;
     // Try the balancer, then probed nodes; a validation error is final, a
     // node-side failure moves on to the next candidate.
+    const plannedAt = Date.now();
     let node;
-    let candidate = spec;
+    let message;
     let lastError;
     for (const source of nodeSources) {
         if (node)
             break;
         for (const attempt of await source()) {
             try {
-                let toVerify = spec;
-                if (isPrivate) {
-                    const session = await currentSession(signers.owner);
-                    const key = await appPublicKey(attempt, session, spec.owner, spec.name);
-                    toVerify = await sealPrivateSpec(cleartext, key);
-                }
-                await attempt.post(verifyPath, toVerify, { timeoutMs: 120000 });
-                candidate = toVerify;
+                const candidate = await messageAt(settings, signers.owner, attempt, { action, spec, extend }, plannedAt);
+                await verifyOn(attempt, spec, candidate);
+                message = candidate;
                 node = attempt;
                 break;
             }
@@ -67278,35 +67398,42 @@ async function plan(settings, signers, input, options = {}) {
             }
         }
     }
-    if (!node) {
+    if (!node || !message) {
         throw new Error(`No node could verify the specification: ${lastError instanceof Error ? lastError.message : String(lastError)}. Try again in a minute.`);
     }
     if (isPrivate)
         log('private specification sealed for the network');
     log(`node ${node.baseUrl} validated the specification (${action})`);
+    const unified = spec.pricingModel === spec_src/* PricingModel */.OvP.UNIFIED;
     const [quote, deployment, balance] = await Promise.all([
-        quoteFromNetwork(lb, candidate, { chain: settings.chain, height }),
+        unified
+            ? unifiedPrice(node, message).then((price) => unifiedQuote(price, spec, height))
+            : quoteFromNetwork(lb, message.verifyRequest(), {
+                chain: settings.chain,
+                height,
+            }),
         lb.get('/apps/deploymentinformation', { timeoutMs: 30000 }),
         explorer(settings).balance(signers.payer.address),
     ]);
     assertPaymentAddress(deployment, settings.chain, height);
-    const minimum = consensusMinimumFlux(candidate, {
-        chain: settings.chain,
-        chainRates: deployment.price,
-        height,
-    });
-    const requiredSat = Math.round(quote.flux * SATOSHIS) + FEE_ALLOWANCE_SAT;
     const warnings = [];
-    if (quote.flux < minimum) {
-        warnings.push(`The network quoted ${quote.flux} FLUX but consensus needs at least ${minimum} FLUX; the payment will be raised to ${minimum} FLUX.`);
+    let minimum = null;
+    if (!unified) {
+        minimum = consensusMinimumFlux(message.verifyRequest(), {
+            chain: settings.chain,
+            chainRates: deployment.price,
+            height,
+        });
+        if (quote.flux < minimum) {
+            warnings.push(`The network quoted ${quote.flux} FLUX but consensus needs at least ${minimum} FLUX; the payment will be raised to ${minimum} FLUX.`);
+        }
     }
+    const requiredSat = Math.round(quote.flux * SATOSHIS) + FEE_ALLOWANCE_SAT;
     return {
         action,
-        cleartext: spec,
-        spec: candidate,
-        toSign: (0,spec_backend_src/* deserializeSpec */.lH)(candidate, {
-            chain: settings.chain,
-        }).toCanonical(),
+        cleartext: document,
+        spec,
+        extend,
         previous,
         quote,
         consensusMinimumFlux: minimum,
@@ -67320,44 +67447,70 @@ async function plan(settings, signers, input, options = {}) {
         node,
     };
 }
-/** Sign, broadcast the message, then pay for it. Spends FLUX. */
-async function execute(settings, signers, prepared, log = () => { }) {
+/**
+ * Stamp the message's time, build and seal it, price it at that time, then
+ * sign, submit and pay it. Spends FLUX. Refuses, before anything is signed,
+ * a price that with the transaction fee allowance comes to more than
+ * `maxFlux`, the figure a plan reports as `requiredFlux`.
+ */
+async function execute(settings, signers, prepared, log = () => { }, options = {}) {
     if (signers.payer.address !== prepared.payer) {
         throw new Error(`The plan was funded from ${prepared.payer}, but the payment signer signs for ${signers.payer.address}; nothing was paid.`);
     }
     if (!prepared.funded) {
         throw new Error(`Payer ${prepared.payer} holds ${prepared.balanceFlux} FLUX spendable but needs about ${prepared.requiredFlux} FLUX. Fund the address and try again.`);
     }
-    const type = prepared.action === 'update' ? spec_src/* TRANSPORT_PURPOSE */.no1.UPDATE : spec_src/* TRANSPORT_PURPOSE */.no1.REGISTER;
+    const { node, spec } = prepared;
+    const unified = spec.pricingModel === spec_src/* PricingModel */.OvP.UNIFIED;
     const timestamp = Date.now();
-    const signature = await signers.owner.signMessage((0,spec_src/* buildSignaturePayload */.rEw)(type, MESSAGE_VERSION, prepared.toSign, timestamp));
+    const message = await messageAt(settings, signers.owner, node, prepared, timestamp);
+    const lb = api(settings);
+    let amountSat;
+    let paidUsd;
+    let payBy = null;
+    if (unified) {
+        const price = await unifiedPrice(node, message);
+        amountSat = Number(price.sats);
+        paidUsd = price.usd;
+        payBy = price.payBy;
+    }
+    else {
+        // Re-check against a fresh price table and height right before spending:
+        // consensus enforces the interval in force where the payment CONFIRMS.
+        const [freshDeployment, info] = await Promise.all([
+            lb.get('/apps/deploymentinformation', { timeoutMs: 30000 }),
+            lb.get('/daemon/getinfo', { timeoutMs: 20000 }),
+        ]);
+        const minimum = consensusMinimumFlux(message.verifyRequest(), {
+            chain: settings.chain,
+            chainRates: freshDeployment.price,
+            height: info.blocks + 5,
+        });
+        amountSat = Math.round(Math.max(prepared.quote.flux, minimum) * SATOSHIS);
+        paidUsd = prepared.quote.usd;
+    }
+    const payFlux = toFlux(amountSat);
+    const requiredFlux = toFlux(amountSat + FEE_ALLOWANCE_SAT);
+    if (options.maxFlux !== null && options.maxFlux !== undefined && requiredFlux > options.maxFlux) {
+        throw new Error(`Deploying costs about ${requiredFlux} FLUX with the fee, more than the ${options.maxFlux} FLUX allowed; nothing was signed or paid.`);
+    }
+    const signature = await signers.owner.signMessage(message.signaturePayload);
     const session = await currentSession(signers.owner);
-    const message = {
-        type,
-        version: MESSAGE_VERSION,
-        appSpecification: prepared.toSign,
-        timestamp,
-        signature,
-    };
-    const hash = await prepared.node.post(prepared.action === 'update' ? '/apps/appupdate' : '/apps/appregister', message, { session, timeoutMs: 180000 });
+    const submission = message.submission(signature);
+    const hash = unified
+        ? (await node.postV2('/apps/submissions', submission, {
+            session,
+            timeoutMs: 180000,
+        })).hash
+        : await node.post(prepared.action === 'update' ? '/apps/appupdate' : '/apps/appregister', submission, { session, timeoutMs: 180000 });
     if (typeof hash !== 'string' || hash.length !== 64) {
         throw new Error(`Node returned an unexpected message hash: ${JSON.stringify(hash)}`);
     }
     log(`message broadcast, hash ${hash}`);
-    // Re-check against a fresh price table and height right before spending:
-    // consensus enforces the interval in force where the payment CONFIRMS.
-    const lb = api(settings);
-    const [freshDeployment, info] = await Promise.all([
-        lb.get('/apps/deploymentinformation', { timeoutMs: 30000 }),
-        lb.get('/daemon/getinfo', { timeoutMs: 20000 }),
-    ]);
-    const minimum = consensusMinimumFlux(prepared.spec, {
-        chain: settings.chain,
-        chainRates: freshDeployment.price,
-        height: info.blocks + 5,
-    });
-    const payFlux = Math.max(prepared.quote.flux, minimum);
-    const amountSat = Math.round(payFlux * SATOSHIS);
+    if (payBy !== null && Date.now() + PAYMENT_MARGIN_MS > payBy) {
+        throw new Error(`The payment for ${hash} must be mined by ${new Date(payBy).toISOString()}, too soon to broadcast it; nothing was paid.`);
+    }
+    const info = await lb.get('/daemon/getinfo', { timeoutMs: 20000 });
     const chain = explorer(settings);
     const utxos = selectSpendable(await chain.utxos(signers.payer.address));
     const payment = draftPayment({
@@ -67372,12 +67525,12 @@ async function execute(settings, signers, prepared, log = () => { }) {
     log(`paid ${payFlux} FLUX, txid ${txid}`);
     return {
         action: prepared.action,
-        name: prepared.toSign.name,
+        name: spec.name,
         messageHash: hash,
         messageExpiresAt: new Date(timestamp + TEMP_MESSAGE_TTL_MS).toISOString(),
         txid,
         paidFlux: payFlux,
-        paidUsd: prepared.quote.usd,
+        paidUsd,
         feeFlux: toFlux(payment.fee),
         deploymentAddress: (0,spec_src/* appPaymentAddress */.gev)(settings.chain, info.blocks),
     };
@@ -73934,7 +74087,7 @@ const oidNist = (suffix) => ({
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   X: () => (/* binding */ AppComponentV8)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 /* harmony import */ var _legacyPorts_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(6322);
 /* harmony import */ var _LegacyComponentPersistentStorage_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(8107);
 /* harmony import */ var _conversion_domains_js__WEBPACK_IMPORTED_MODULE_5__ = __nccwpck_require__(113);
@@ -74225,7 +74378,7 @@ function parseGracefulShutdownSec(description) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   $: () => (/* binding */ LegacyComponentPersistentStorage)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 /* harmony import */ var _conversion_containerData_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1743);
 
 
@@ -74370,7 +74523,7 @@ function buildComposeContext(compose) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   K: () => (/* binding */ legacyPorts)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 
 
 /**
@@ -74410,8 +74563,8 @@ __nccwpck_require__.d(__webpack_exports__, {
 
 ;// CONCATENATED MODULE: external "node:path"
 const external_node_path_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:path");
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 89 modules
-var src = __nccwpck_require__(4248);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
+var src = __nccwpck_require__(2928);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/conversion/containerData.js
 
 
@@ -75346,22 +75499,21 @@ const OUTPOINT_RE = /^[0-9a-f]{64}:\d{1,5}$/;
 
 /***/ }),
 
-/***/ 3659:
+/***/ 9633:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
   uZ: () => (/* reexport */ RegisteredSpec),
-  EX: () => (/* reexport */ SealedSpecV8),
-  Y: () => (/* reexport */ VIEW_MECHANISM),
-  lH: () => (/* reexport */ deserializeSpec_deserializeSpec)
+  rG: () => (/* reexport */ appEventFor),
+  lH: () => (/* reexport */ deserializeSpec)
 });
 
-// UNUSED EXPORTS: APPLIED, ARCANE_ATTEST_DOMAIN, ARCANE_ATTEST_PURPOSE, AppComponentFlat, AppComponentV4, AppComponentV5, AppComponentV6, AppComponentV7, AppComponentV8, AppDecision, AppDecisions, AppEvent, AppEventLegacy, AppMessage, AppMessages, AppRegistry, COMPONENT_RESOURCE_FIELDS, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR, CONTENTS_FIELDS, CanonicalInvariantError, ConfirmedAppEvent, ContentManifest, ContentManifests, CryptoProvider, DECISION_FIELDS, DeploymentComponent, DeploymentSpec, FORWARDED_FOR_MAX, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8, HOSTED_DERIVED_FIELDS, HOSTED_FIELDS, HOSTED_LEGACY_FIELDS, HostedInstance, HostedInstances, INGRESS_ATTEST_DOMAIN, INGRESS_SEAL_ALG, INGRESS_SEAL_VERSION, IngressAttestation, InstanceResourceStore, InstanceResources, LABEL_KEYS, LABEL_NAMESPACE, LEGACY_LABEL_KEYS, LEGACY_PRIMARY_SOURCE, MANIFEST_RECORD_FIELDS, MESSAGE_DERIVED_FIELDS, NAME_HOLD_SECONDS, OpenedSpec, PAYMENT_FIELDS, PAYMENT_WINDOW_MS, POOL_FIELDS, REFUSED, REGISTRATION, REGISTRY_DERIVED_FIELDS, RESOURCES_DERIVED_FIELDS, RESOURCES_DOCUMENT_FIELDS, RULE_VERSION, SEAL_PURPOSE, SECP256K1_HALF_N, SECP256K1_N, SIGNED_AHEAD_MS, SealedSpecBase, SealedSpecV9, SignedAppEvent, StorageProvider, TLS_CERT_FILE, TLS_KEY_FILE, UPDATE, USER_AGENT_MAX, ValidationError, assertBindsAad, assertCanonicalRS, assertScalarsInRange, assertSealedEnvelope, assertUpdateInvariants, authorizeAppEvent, buildArcaneAttestMessage, buildArcaneAttestPayload, buildIngressAttestMessage, computeMessageHash, computeMessageHashV2, convertGeolocation, decideName, decodeEthV, decodeP2pkhHeader, envelopeHash, ethRecoveryId, fitResources, fromLegacy, hostTlsDir, identityLabels, isCanonicalSignature, nobleCurve, openIngressNote, parseContainerData, priceMoment, queryMatches, readAppPayment, readLabel, recoverBtcAddress, recoverEthAddress, recoverEventSigners, recoverSigners, replacedMessage, requiresBackendTls, seal, sealForStorage, sealIngressNote, shutdownBudgetLabels, signerAddress, unseal, verifierFromRecovered, verifyBtcMessage, verifyEthMessage, verifySignature
+// UNUSED EXPORTS: APPLIED, ARCANE_ATTEST_DOMAIN, ARCANE_ATTEST_PURPOSE, AppComponentFlat, AppComponentV4, AppComponentV5, AppComponentV6, AppComponentV7, AppComponentV8, AppDecision, AppDecisions, AppEvent, AppEventLegacy, AppMessage, AppMessages, AppRegistry, COMPONENT_RESOURCE_FIELDS, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR, CONTENTS_FIELDS, CanonicalInvariantError, ConfirmedAppEvent, ConfirmedAppEventLegacy, ContentManifest, ContentManifests, CryptoProvider, DECISION_FIELDS, DeploymentComponent, DeploymentSpec, FORWARDED_FOR_MAX, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8, HOSTED_DERIVED_FIELDS, HOSTED_FIELDS, HOSTED_LEGACY_FIELDS, HostedInstance, HostedInstances, INGRESS_ATTEST_DOMAIN, INGRESS_SEAL_ALG, INGRESS_SEAL_VERSION, IngressAttestation, InstanceResourceStore, InstanceResources, LABEL_KEYS, LABEL_NAMESPACE, LEGACY_LABEL_KEYS, LEGACY_PRIMARY_SOURCE, MANIFEST_RECORD_FIELDS, MESSAGE_DERIVED_FIELDS, NAME_HOLD_SECONDS, OpenedSpec, PAYMENT_FIELDS, PAYMENT_WINDOW_MS, POOL_FIELDS, REFUSED, REGISTRATION, REGISTRY_DERIVED_FIELDS, RESOURCES_DERIVED_FIELDS, RESOURCES_DOCUMENT_FIELDS, RULE_VERSION, SEAL_PURPOSE, SECP256K1_HALF_N, SECP256K1_N, SIGNED_AHEAD_MS, SealedSpecBase, SealedSpecV8, SealedSpecV9, SignedAppEvent, SignedAppEventLegacy, StorageProvider, TLS_CERT_FILE, TLS_KEY_FILE, UPDATE, USER_AGENT_MAX, VIEW_MECHANISM, ValidationError, assertBindsAad, assertCanonicalRS, assertScalarsInRange, assertSealedEnvelope, assertUpdateInvariants, authorizeAppEvent, buildArcaneAttestMessage, buildArcaneAttestPayload, buildIngressAttestMessage, computeMessageHash, computeMessageHashV2, convertGeolocation, decideName, decodeEthV, decodeP2pkhHeader, envelopeHash, ethRecoveryId, fitResources, fromLegacy, hostTlsDir, identityLabels, isCanonicalSignature, nobleCurve, openIngressNote, parseContainerData, priceMoment, queryMatches, readAppPayment, readLabel, recoverBtcAddress, recoverEthAddress, recoverEventSigners, recoverSigners, replacedMessage, requiresBackendTls, seal, sealForStorage, sealIngressNote, shutdownBudgetLabels, signerAddress, unseal, verifierFromRecovered, verifyBtcMessage, verifyEthMessage, verifySignature
 
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 89 modules
-var src = __nccwpck_require__(4248);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
+var src = __nccwpck_require__(2928);
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/component/legacyPorts.js
 var legacyPorts = __nccwpck_require__(6322);
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/component/LegacyComponentPersistentStorage.js
@@ -79134,7 +79286,7 @@ function assertDigest(value, name) {
  *
  * @param {*} value
  */
-function digest_assertContentHashDigest(value) {
+function assertContentHashDigest(value) {
   if (value === undefined || value === null) {
     throw new src/* ValidationError */.yI4([{
       path: ['contentHash'],
@@ -81518,6 +81670,8 @@ async function verifySignature(message, address, signature, options = {}) {
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/domain/SealedSpecBase.js
 
 
+
+
 /**
  * Abstract base for encrypted app specs.
  *
@@ -81537,25 +81691,7 @@ async function verifySignature(message, address, signature, options = {}) {
  * Decrypt via an injected crypto provider:
  *   decrypt(provider) → OpenedSpec holding a real spec instance
  */
-/**
- * The two ways a sealed spec's cleartext is handed to a viewer.
- *
- * HPKE_VIEW: the node holding the storage key re-seals the cleartext toward a
- * transport public key the viewer presents; the storage key never leaves the
- * node. That is v9, which the NODE sealed.
- *
- * ENTERPRISE_KEY: the viewer presents the app's enterprise key, the one the
- * OWNER sealed the payload under. That is v8.
- *
- * Values are this library's contract, not any HTTP header. The CLI maps them
- * to the decrypt route's headers, and that mapping lives in the CLI.
- */
-const VIEW_MECHANISM = Object.freeze({
-  HPKE_VIEW: 'hpke-view',
-  ENTERPRISE_KEY: 'enterprise-key',
-});
-
-class SealedSpecBase_SealedSpecBase extends src/* DomainObject */.il6 {
+class SealedSpecBase extends src/* DomainObject */.il6 {
   /** Encrypted spec — always true. Cleartext specs use FluxAppSpecBase, whose
    * own getter answers false. */
   get isEncrypted() { return true; }
@@ -81587,7 +81723,7 @@ class SealedSpecBase_SealedSpecBase extends src/* DomainObject */.il6 {
   constructor(metadata, chain = null) {
     super();
     this.#chain = chain === null ? null : (0,src/* requireChain */.Ldx)(chain, this.constructor.name);
-    if (new.target === SealedSpecBase_SealedSpecBase) {
+    if (new.target === SealedSpecBase) {
       throw new Error('SealedSpecBase is abstract — use SealedSpecV8 or SealedSpecV9');
     }
     this.#metadata = Object.freeze({ ...metadata });
@@ -81873,293 +82009,9 @@ class SealedSpecBase_SealedSpecBase extends src/* DomainObject */.il6 {
   }
 }
 
-(0,src/* brandClass */.c42)(SealedSpecBase_SealedSpecBase, 'SealedSpecBase');
-
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/domain/OpenedSpec.js
-
-
-
-/**
- * OpenedSpec — a temporary, read-only view of a decrypted spec.
- *
- * Only obtained from `SealedSpecV8.decrypt()` or `SealedSpecV9.decrypt()`.
- * Wraps a real spec class instance (FluxAppSpecV8 or FluxAppSpecV9) and answers
- * for it: the version's whole public surface is delegated, so a caller asks
- * this object rather than reaching past it.
- *
- * - `.reencrypt(provider)` → delegates to the encrypted spec subclass (V8 or V9)
- * - `.validateContents()` → run the version's rules without producing a blob
- *
- * **The raw instance does not leave, so there is nothing here to serialize.**
- * That is the whole of the rule, and it is now structural rather than enforced:
- * the inner spec is private and no member hands it out, so a caller cannot get
- * at a wire form through this object. `serialize` and `allSerializations` are
- * deliberately NOT delegated, and openedSpecIsComplete.test.js pins that
- * in both directions — a new member on any spec class fails until it is
- * delegated or recorded as withheld.
- *
- * It used to be enforced by sabotage instead: the constructor replaced
- * `serialize` on the inner instance with a throwing property. That guarded one
- * door of several. `allSerializations()` built the same bytes under another
- * name with nothing stopping it, and `toCanonical()` hands over the same
- * content by design. What actually made the difference was removing the way
- * out — a `.spec` accessor advertising itself as the route to "the full class
- * API", which callers took: FluxOS carried `spec.spec || spec` for months on a
- * call that was delegated here all along.
- *
- * `toCanonical()` stays available on purpose: it is the signing and hashing
- * form and it stays in memory.
- */
-class OpenedSpec {
-  #spec;
-  #sealedSpec;
-
-  /**
-   * @param {Object} opts
-   * @param {import('@runonflux/flux-spec').FluxAppSpecBase} opts.spec - Real spec instance (V8 or V9)
-   * @param {import('./SealedSpecBase.js').SealedSpecBase} opts.sealedSpec - The sealed spec it was opened from (for reencrypt)
-   */
-  constructor({ spec, sealedSpec }) {
-    this.#spec = spec;
-    this.#sealedSpec = sealedSpec;
-
-    // Like every sibling domain class. This one holds decrypted customer content
-    // and is cached by consumers — FDM keeps it for 24-48h — so a stray property
-    // written onto it lives as long as the cache entry and is shared by every
-    // reader of it. Freezing says so at the point of the write instead.
-    Object.freeze(this);
-  }
-
-  /**
-   * Run the version's own rules over the decrypted contents.
-   *
-   * Replaces the `decrypted.spec.serialize()` that three call sites used to do
-   * purely to hand a validator a blob. Same class, same rules — `deserialize`
-   * for gossip and chain replay, `fromSubmission` for a new submission — so
-   * which specs pass is unchanged. Only the blob stops escaping.
-   *
-   * The version-activation gate is NOT applied here: activation heights are
-   * chain policy and belong to the node, which has `version` from this wrapper.
-   * `height` is different: it is the height the contents are judged AT, for
-   * the rules a version gates by height, and absent it the current era applies
-   * (see `FluxAppSpecBase.fromSubmission`).
-   *
-   * @param {{purpose?: 'gossip'|'submission', height?: number}} [options]
-   * @returns {import('@runonflux/flux-spec').FluxAppSpecBase} the validated spec
-   * @throws {ValidationError} on any other purpose, which would otherwise read
-   *   as gossip and drop the submission rules
-   */
-  validateContents({ purpose = 'gossip', height } = {}) {
-    if (purpose !== 'gossip' && purpose !== 'submission') {
-      throw new src/* ValidationError */.yI4([{
-        path: [],
-        code: src/* CODES */.Lpk.UNKNOWN_VALIDATION_PURPOSE,
-        message: `Unknown validation purpose "${purpose}"`,
-        meta: { purpose, allowed: ['gossip', 'submission'] },
-        value: purpose,
-      }]);
-    }
-    const VersionClass = this.#spec.constructor;
-    const blob = this.#spec.serialize();
-    // The submission purpose really is a submission — FluxOS holds a v8
-    // enterprise blob's contents to submission rules here — so it states the
-    // encryption fact this wrapper is the only holder of: these contents came
-    // out of an envelope, and are going back into one. The gossip purpose is a
-    // read, and `deserialize` already answers under INSPECTION.
-    // A read takes the height the way every stored document carries it; a
-    // submission takes it in its context, since its document may not carry one.
-    return purpose === 'submission'
-      ? VersionClass.fromSubmission(blob, { encrypted: true, height, chain: this.#spec.chain })
-      : VersionClass.deserialize(height === undefined ? blob : { ...blob, height }, { chain: this.#spec.chain });
-  }
-
-
-  /**
-   * Whether the underlying app is an encrypted spec. NOT delegated to #spec:
-   * the inner spec instance is the decrypted (cleartext) form, so its own
-   * isEncrypted is false — the encryption fact lives on the source wrapper.
-   */
-  get isEncrypted() { return this.#sealedSpec instanceof SealedSpecBase_SealedSpecBase; }
-
-  /**
-   * Contents readable — this IS the decrypted view, so never sealed. The pair
-   * (isEncrypted: true, sealed: false) is exactly what distinguishes this
-   * wrapper: an encrypted app whose contents are currently readable.
-   */
-  get sealed() { return false; }
-
-  /**
-   * The content this app showed in the clear: none. NOT delegated to #spec:
-   * the inner spec is the decrypted form, and its contents were published
-   * sealed.
-   *
-   * @returns {Array<Object>}
-   */
-  // eslint-disable-next-line class-methods-use-this
-  clearContentErrors() { return []; }
-
-  // ── Convenience delegates to the spec ──────────────────────────────
-
-  /** The chain the wrapped spec was checked against. */
-  get chain() { return this.#spec.chain; }
-  get name() { return this.#spec.name; }
-  get version() { return this.#spec.version; }
-  get owner() { return this.#spec.owner; }
-  get description() { return this.#spec.description; }
-  get instances() { return this.#spec.instances; }
-  get placement() { return this.#spec.placement; }
-  get assignment() { return this.#spec.assignment; }
-  get activation() { return this.#spec.activation; }
-  get components() { return this.#spec.components; }
-
-  // Pricing asks the spec for its own shape rather than testing its version,
-  // so the wrapper has to answer for it like any other delegated fact.
-  get pricesFlatPerApp() { return this.#spec.pricesFlatPerApp; }
-  get contacts() { return this.#spec.contacts; }
-
-  // The fingerprint of the decrypted content — the value a v9 signature commits
-  // to. Delegated rather than left behind `.spec`, because reconciling it
-  // against the signed hash is the one thing a node holding a decrypted spec
-  // has to do, and reaching through the wrapper to do it discards the type
-  // guarantee `deploymentProvider` exists to keep. Not a wire form:
-  // `toCanonical()` is deliberately open on a decrypted spec for exactly this,
-  // while `serialize()` stays sealed.
-  contentHash() { return this.#spec.contentHash(); }
-
-  /** @throws {TypeError} always: a decrypted spec has no wire form, and no JSON form either */
-  toJSON() {
-    throw new TypeError('OpenedSpec: a decrypted spec has no wire form; reencrypt it, or hash its toCanonical()');
-  }
-
-  /**
-   * The signing and hashing form. Delegated for the same reason contentHash is:
-   * a caller that reaches through `.spec` to get it throws away the type
-   * guarantee this wrapper exists to hold, and every such caller then has to
-   * write `spec.spec || spec` and be right about when each half applies.
-   *
-   * Distinct from `serialize()`, which stays blocked. `toCanonical()` means "the
-   * form that is signed and hashed"; `serialize()` means "the wire/storage
-   * form", and emitting a decrypted spec's wire form is the mistake this class
-   * was built to prevent.
-   */
-  toCanonical() { return this.#spec.toCanonical(); }
-
-  /**
-   * Whether this spec conforms to a marketplace template. Delegated because the
-   * marketplace gate runs on every submission, encrypted or not, and it is one
-   * of the two calls that forced the `spec.spec || spec` unwrap on the
-   * submission path.
-   */
-  matchesTemplate(templateSpec, userConfigurable = []) {
-    return this.#spec.matchesTemplate(templateSpec, userConfigurable);
-  }
-
-  /**
-   * Whether the app's paid life has run out. Delegated because a node holding a
-   * decrypted spec still has to expire it, and reaching through `.spec` to ask
-   * is how the unwrap habit starts.
-   */
-  isExpired(state, clock) { return this.#spec.isExpired(state, clock); }
-
-  expiresAt(state) { return this.#spec.expiresAt(state); }
-
-  /** The paid term's length in seconds, delegated as `isExpired` is. */
-  termSeconds(state) { return this.#spec.termSeconds(state); }
-
-  /** Seconds of the paid term left, delegated as `isExpired` is. */
-  remainingSeconds(state, clock) { return this.#spec.remainingSeconds(state, clock); }
-
-  /** Seconds of the paid term left at a time, delegated as `isExpired` is. */
-  remainingSecondsAt(state, time) { return this.#spec.remainingSecondsAt(state, time); }
-
-  /** When the paid term ends, as a time, delegated as `isExpired` is. */
-  termEndTime(state, clock) { return this.#spec.termEndTime(state, clock); }
-
-  /** The canonical bytes an owner signs. `toCanonical()` is open here, so the
-   * string built from it has no reason not to be. */
-  signingPayload() { return this.#spec.signingPayload(); }
-
-  /**
-   * Content equality against another spec.
-   *
-   * Note the asymmetry, which belongs to FluxAppSpecBase.equals rather than to
-   * this delegation: it returns false for anything that is not a
-   * FluxAppSpecBase, so `decrypted.equals(spec)` compares content while
-   * `spec.equals(decrypted)` is false. Compare in this direction, or compare
-   * `signingPayload()` on both.
-   */
-  equals(other) { return this.#spec.equals(other); }
-
-  /**
-   * The features that force this app onto an Arcane node. Delegated straight
-   * through rather than guarded: a version whose class has no such concept
-   * throws exactly as it would if the caller had asked the inner spec, and an
-   * invented answer would be worse than a missing one.
-   */
-  arcaneRequiredFeatures() { return this.#spec.arcaneRequiredFeatures(); }
-
-  get componentCount() { return this.#spec.componentCount; }
-  componentNames() { return this.#spec.componentNames(); }
-  componentEntries() { return this.#spec.componentEntries(); }
-  firstComponent() { return this.#spec.firstComponent(); }
-  getComponent(name) { return this.#spec.getComponent(name); }
-  hasSyncthing() { return this.#spec.hasSyncthing(); }
-  hasActiveStandbySyncthing() { return this.#spec.hasActiveStandbySyncthing(); }
-  allImages() { return this.#spec.allImages(); }
-  getComponentSecrets() { return this.#spec.getComponentSecrets(); }
-  reservableHostDiskGb() { return this.#spec.reservableHostDiskGb(); }
-  resourceTotals() { return this.#spec.resourceTotals(); }
-  featureSummary() { return this.#spec.featureSummary(); }
-  get pricingModel() { return this.#spec.pricingModel; }
-
-  get enterprise() { return this.#spec.enterprise; }
-  get staticip() { return this.#spec.staticip; }
-  // Legacy-only fields, undefined on a v9 spec — exactly what the inner spec
-  // answers, which is the contract: the wrapper is a complete stand-in for
-  // whatever it holds. A decrypted v7/v8 app is the ordinary case here (it is
-  // what an encrypted legacy app decrypts to), and these were the fields that
-  // made it an incomplete one, so converting it meant unwrapping `.spec`.
-  get geolocation() { return this.#spec.geolocation; }
-  get datacenter() { return this.#spec.datacenter; }
-  get expire() { return this.#spec.expire; }
-  get ttl() { return this.#spec.ttl; }
-  get nodes() { return this.#spec.nodes; }
-
-  // v9-only; undefined on v1–v8. Read-only views into the decrypted spec — the
-  // pricing engine reads network/marketplace/telemetry/dependencies, so they
-  // must delegate.
-  get network() { return this.#spec.network; }
-  get marketplace() { return this.#spec.marketplace; }
-  get referral() { return this.#spec.referral; }
-  get telemetry() { return this.#spec.telemetry; }
-  get content() { return this.#spec.content; }
-  get grants() { return this.#spec.grants; }
-  get dependencies() { return this.#spec.dependencies; }
-  linkedAppNames() { return this.#spec.linkedAppNames(); }
-  getDependency(appName) { return this.#spec.getDependency(appName); }
-  dependencyNames() { return this.#spec.dependencyNames(); }
-  dependencyEntries() { return this.#spec.dependencyEntries(); }
-
-  hasSameComponents(otherSpec) { return this.#spec.hasSameComponents(otherSpec); }
-  equalsIgnoring(other, ignorePaths) { return this.#spec.equalsIgnoring(other, ignorePaths); }
-
-  /**
-   * Re-encrypt this spec using the provided crypto provider.
-   * Delegates to the source encrypted spec subclass — version-specific
-   * encryption logic lives there, not here.
-   *
-   * @param {Object} cryptoProvider - Version-specific encrypt interface
-   * @returns {Promise<import('./SealedSpecBase.js').SealedSpecBase>}
-   */
-  async reencrypt(cryptoProvider) {
-    return this.#sealedSpec.reencryptFrom(this.#spec, cryptoProvider, this.#spec.serialize());
-  }
-}
-
-(0,src/* brandClass */.c42)(OpenedSpec, 'OpenedSpec');
+(0,src/* brandClass */.c42)(SealedSpecBase, 'SealedSpecBase');
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/domain/SealedSpecV8.js
-
 
 
 
@@ -82301,7 +82153,7 @@ function validateWireDocument(doc) {
   (0,documentValidator/* validateNodesStaticip */.lJ)(doc);
 }
 
-class SealedSpecV8 extends SealedSpecBase_SealedSpecBase {
+class SealedSpecV8 extends SealedSpecBase {
   #encrypted;
 
   // The top-level v8 fields that appear on the wire (cleartext + sentinels
@@ -82342,7 +82194,7 @@ class SealedSpecV8 extends SealedSpecBase_SealedSpecBase {
   get encrypted() { return this.#encrypted; }
 
   /** The owner sealed this under the app's enterprise key; a viewer presents that key. */
-  get viewMechanism() { return VIEW_MECHANISM.ENTERPRISE_KEY; }
+  get viewMechanism() { return src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY; }
 
   /** Derive Placement from raw v8 fields — same as FluxAppSpecV8.placement */
   /** The subscription length in blocks, cleartext on v8 so a node can price and expire the app. */
@@ -82539,7 +82391,7 @@ class SealedSpecV8 extends SealedSpecBase_SealedSpecBase {
     const { FluxAppSpecV8 } = await Promise.resolve(/* import() */).then(__nccwpck_require__.bind(__nccwpck_require__, 3012));
     const spec = FluxAppSpecV8.deserialize(fullBlob, { chain: this.chain });
 
-    return new OpenedSpec({
+    return new src/* OpenedSpec */.Vdr({
       spec,
       sealedSpec: this,
     });
@@ -82614,6 +82466,8 @@ class SealedSpecV8 extends SealedSpecBase_SealedSpecBase {
   }
 }
 
+src/* OpenedSpec */.Vdr.registerSealedForm(src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY, SealedSpecV8);
+
 /**
  * Extract the v8 cleartext metadata from a wire-form blob/doc into the
  * exact field order expected by the metadata contract. Ignores every field
@@ -82639,7 +82493,6 @@ function buildMetadata(source) {
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/domain/SealedSpecV9.js
-
 
 
 
@@ -82982,7 +82835,7 @@ function assertWireFeatures(features) {
  * placement, every node prices the app, gates its features and grades its
  * updates without decrypting it, and all of them reach the same answer.
  */
-class SealedSpecV9_SealedSpecV9 extends SealedSpecBase_SealedSpecBase {
+class SealedSpecV9_SealedSpecV9 extends SealedSpecBase {
   #encrypted;
   #resources;
   #features;
@@ -83043,7 +82896,7 @@ class SealedSpecV9_SealedSpecV9 extends SealedSpecBase_SealedSpecBase {
 
   /** The node sealed this and the storage key never leaves it; a viewer presents
    * a transport public key and receives the cleartext re-sealed toward it. */
-  get viewMechanism() { return VIEW_MECHANISM.HPKE_VIEW; }
+  get viewMechanism() { return src/* VIEW_MECHANISM */.YaE.HPKE_VIEW; }
 
   /**
    * v9 expiry is time-based, and `ttl` is cleartext metadata precisely so this
@@ -83214,7 +83067,7 @@ class SealedSpecV9_SealedSpecV9 extends SealedSpecBase_SealedSpecBase {
     // Build a real FluxAppSpecV9 instance. `deserialize` reads under INSPECTION,
     // which is what this is: the contents of a document that already exists,
     // being opened rather than submitted. No encryption claim is made or needed.
-    const { FluxAppSpecV9 } = await Promise.resolve(/* import() */).then(__nccwpck_require__.bind(__nccwpck_require__, 4248));
+    const { FluxAppSpecV9 } = await Promise.resolve(/* import() */).then(__nccwpck_require__.bind(__nccwpck_require__, 2928));
     const spec = FluxAppSpecV9.deserialize(fullBlob);
 
     // This node is now the only party that can compare the cleartext summary
@@ -83236,7 +83089,7 @@ class SealedSpecV9_SealedSpecV9 extends SealedSpecBase_SealedSpecBase {
       throw new src/* ValidationError */.yI4(mismatches);
     }
 
-    return new OpenedSpec({
+    return new src/* OpenedSpec */.Vdr({
       spec,
       sealedSpec: this,
     });
@@ -83337,6 +83190,8 @@ class SealedSpecV9_SealedSpecV9 extends SealedSpecBase_SealedSpecBase {
   }
 }
 
+src/* OpenedSpec */.Vdr.registerSealedForm(src/* VIEW_MECHANISM */.YaE.HPKE_VIEW, SealedSpecV9_SealedSpecV9);
+
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/domain/deserializeSpec.js
 
 
@@ -83363,7 +83218,7 @@ class SealedSpecV9_SealedSpecV9 extends SealedSpecBase_SealedSpecBase {
  *   are judged at
  * @returns {import('@runonflux/flux-spec').FluxAppSpecBase | import('./SealedSpecBase.js').SealedSpecBase}
  */
-function deserializeSpec_deserializeSpec(doc, context = {}) {
+function deserializeSpec(doc, context = {}) {
   if (SealedSpecV8.matchesWire(doc)) return SealedSpecV8.deserialize(doc, context);
   if (SealedSpecV9_SealedSpecV9.matchesWire(doc)) return SealedSpecV9_SealedSpecV9.deserialize(doc);
 
@@ -83378,7 +83233,7 @@ function deserializeSpec_deserializeSpec(doc, context = {}) {
   return VersionClass.deserialize(doc, context);
 }
 
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/AppEventLegacy.js
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/SignedAppEventLegacy.js
 
 
 
@@ -83414,74 +83269,80 @@ function signedForms(spec) {
 }
 
 /**
- * AppEventLegacy — frozen, read-only event class for v1-v8 chain history.
+ * The fields of a v1-v8 message as signed, read from a stored or gossiped
+ * document. The spec is judged at the document's height when it carries one,
+ * on the chain given.
+ *
+ * @param {Object} doc
+ * @param {{chain: import('@runonflux/flux-spec').Chain}} context
+ * @returns {{originalType: string, spec: Object, version: number, hash: string,
+ *   timestamp: number, signature: string}}
+ */
+function signedLegacyFields(doc, context = {}) {
+  const specBlob = doc.appSpecifications || doc.zelAppSpecifications;
+
+  if (!specBlob || typeof specBlob.version !== 'number') {
+    throw new Error('SignedAppEventLegacy: missing or invalid appSpecifications');
+  }
+
+  const spec = deserializeSpec(specBlob, { chain: context.chain, height: doc.height });
+  // A spec answers null when it has no canonical form to give. A legacy
+  // message signs over that form, so such a spec cannot be carried by one:
+  // its hash and signature would bind nothing of what it contains.
+  if (signedForms(spec).some((form) => form == null)) {
+    throw new Error('SignedAppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+  }
+
+  return {
+    originalType: doc.type,
+    spec,
+    version: doc.version,
+    hash: doc.hash,
+    timestamp: doc.timestamp,
+    signature: doc.signature,
+  };
+}
+
+/**
+ * SignedAppEventLegacy — a signed v1-v8 message (envelope version 1): what is
+ * gossiped and held in the pool until its payment confirms. Frozen and
+ * read-only. A confirmed one is a ConfirmedAppEventLegacy.
  *
  * Wraps a CanonicalSpec (v1-v8) plus the message envelope (type, timestamp,
- * signature, hash, txid, height, valueSat).
+ * signature, hash).
  *
  * The `type` getter normalizes zel* → flux* for consuming code. The original
  * type is preserved privately for signature/hash verification (the signature
  * was computed over the original string).
  */
-class AppEventLegacy {
+class SignedAppEventLegacy {
   #originalType;
   #spec;
   #version;
   #hash;
   #timestamp;
   #signature;
-  #txid;
-  #height;
-  #valueSat;
 
   /**
-   * Construct from a MongoDB document (zelappsmessages / globalAppsMessages).
-   * The spec is judged at the message's own height, on the chain given.
+   * Construct from a network message or a stored document.
    *
-   * @param {Object} doc - Raw message document from DB
+   * @param {Object} doc - the message document
    * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the message is on
-   * @returns {AppEventLegacy}
+   * @returns {SignedAppEventLegacy}
    */
   static deserialize(doc, context = {}) {
-    const originalType = doc.type;
-    const specBlob = doc.appSpecifications || doc.zelAppSpecifications;
-
-    if (!specBlob || typeof specBlob.version !== 'number') {
-      throw new Error('AppEventLegacy: missing or invalid appSpecifications');
-    }
-
-    const spec = deserializeSpec_deserializeSpec(specBlob, { chain: context.chain, height: doc.height });
-    // A spec answers null when it has no canonical form to give. A legacy
-    // message signs over that form, so such a spec cannot be carried by one:
-    // its hash and signature would bind nothing of what it contains.
-    if (signedForms(spec).some((form) => form == null)) {
-      throw new Error('AppEventLegacy: this spec has no canonical form for a legacy message to sign over');
-    }
-
-    return new AppEventLegacy({
-      originalType,
-      spec,
-      version: doc.version,
-      hash: doc.hash,
-      timestamp: doc.timestamp,
-      signature: doc.signature,
-      txid: doc.txid,
-      height: doc.height,
-      valueSat: doc.valueSat,
-    });
+    return new SignedAppEventLegacy(signedLegacyFields(doc, context));
   }
 
-  constructor({ originalType, spec, version, hash, timestamp, signature, txid, height, valueSat }) {
+  constructor({ originalType, spec, version, hash, timestamp, signature }) {
     this.#originalType = originalType;
     this.#spec = spec;
     this.#version = version;
     this.#hash = hash;
     this.#timestamp = timestamp;
     this.#signature = signature;
-    this.#txid = txid;
-    this.#height = height;
-    this.#valueSat = valueSat;
-    Object.freeze(this);
+    // A subclass adds its own fields after this returns, and freezes itself.
+    if (new.target === SignedAppEventLegacy) Object.freeze(this);
   }
 
   // ── Getters ─────────────────────────────────────────────────────────
@@ -83499,9 +83360,6 @@ class AppEventLegacy {
   get hash() { return this.#hash; }
   get timestamp() { return this.#timestamp; }
   get signature() { return this.#signature; }
-  get txid() { return this.#txid; }
-  get height() { return this.#height; }
-  get valueSat() { return this.#valueSat; }
 
   get isRegistration() { return this.type === 'fluxappregister'; }
   get isUpdate() { return this.type === 'fluxappupdate'; }
@@ -83512,7 +83370,7 @@ class AppEventLegacy {
    * (v8 → SealedSpecV8). Cleartext specs are never encrypted.
    */
   get isEncrypted() {
-    return this.#spec instanceof SealedSpecBase_SealedSpecBase;
+    return this.#spec instanceof SealedSpecBase;
   }
 
   /**
@@ -83609,7 +83467,7 @@ class AppEventLegacy {
    */
   async verifySignature(verifyFn, signers) {
     if (!signers || signers.length === 0) {
-      throw new Error('AppEventLegacy.verifySignature: signers array is required');
+      throw new Error('SignedAppEventLegacy.verifySignature: signers array is required');
     }
 
     for (const payload of this.signaturePayloads()) {
@@ -83623,26 +83481,10 @@ class AppEventLegacy {
     return { valid: false, signer: null };
   }
 
-  // ── Projection ──────────────────────────────────────────────────────
-
-  /**
-   * Project to a RegisteredSpec (the "current state" of this app).
-   * Used when replaying events to rebuild globalAppsInformation.
-   *
-   * @returns {{ spec: FluxAppSpecBase, hash: string, height: number }}
-   */
-  toRegisteredSpec() {
-    return {
-      spec: this.#spec,
-      hash: this.#hash,
-      height: this.#height,
-    };
-  }
-
   // ── Serialization ──────────────────────────────────────────────────
 
   /**
-   * Returns a plain object representation of this event for storage.
+   * The message as signed, in the form it is gossiped and stored.
    * @returns {Object}
    */
   serialize() {
@@ -83653,10 +83495,92 @@ class AppEventLegacy {
       hash: this.#hash,
       timestamp: this.#timestamp,
       signature: this.#signature,
+    };
+  }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/ConfirmedAppEventLegacy.js
+
+
+/**
+ * ConfirmedAppEventLegacy — a v1-v8 message whose payment the chain confirmed:
+ * the signed message plus the transaction that paid for it, its height and
+ * its value. This is what is stored permanently and replayed to rebuild app
+ * state. Frozen and read-only.
+ */
+class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
+  #txid;
+  #height;
+  #valueSat;
+
+  /**
+   * Construct from a permanent message document. The spec is judged at the
+   * message's own height, on the chain given.
+   *
+   * @param {Object} doc - the message document with its txid, height and valueSat
+   * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain the message is on
+   * @returns {ConfirmedAppEventLegacy}
+   */
+  static deserialize(doc, context = {}) {
+    return new ConfirmedAppEventLegacy({
+      ...signedLegacyFields(doc, context),
+      txid: doc.txid,
+      height: doc.height,
+      valueSat: doc.valueSat,
+    });
+  }
+
+  constructor({ txid, height, valueSat, ...signed }) {
+    super(signed);
+    this.#txid = txid;
+    this.#height = height;
+    this.#valueSat = valueSat;
+    Object.freeze(this);
+  }
+
+  get txid() { return this.#txid; }
+  get height() { return this.#height; }
+  get valueSat() { return this.#valueSat; }
+
+  /**
+   * Project to a RegisteredSpec (the "current state" of this app).
+   * Used when replaying events to rebuild globalAppsInformation.
+   *
+   * @returns {{ spec: FluxAppSpecBase, hash: string, height: number }}
+   */
+  toRegisteredSpec() {
+    return {
+      spec: this.spec,
+      hash: this.hash,
+      height: this.#height,
+    };
+  }
+
+  /**
+   * The message with the chain facts of its payment, for permanent storage.
+   * @returns {Object}
+   */
+  serialize() {
+    return {
+      ...super.serialize(),
       txid: this.#txid,
       height: this.#height,
       valueSat: this.#valueSat,
     };
+  }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/assertSignature.js
+/**
+ * Refuses a signature that is not a non-empty string: a submission without one
+ * is a message no node can attribute.
+ *
+ * @param {*} signature
+ * @param {string} owner - the class asking, for the message
+ */
+function assertSignature(signature, owner) {
+  if (typeof signature !== 'string' || signature === '') {
+    throw new TypeError(`${owner}.submission: signature must be a non-empty string`);
   }
 }
 
@@ -83683,11 +83607,12 @@ class AppEvent {
   #contentHash;
   #timestamp;
   #extend;
+  #sealedSpecification = null;
 
   /**
    * @param {Object} fields
    * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - FluxAppSpecV9 or SealedSpecV9 instance
+   * @param {Object} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
    * @param {number} fields.version - Envelope version (2 for v9)
    * @param {string} fields.contentHash - SHA-256 of canonical spec JSON
    * @param {number} fields.timestamp - Milliseconds since epoch
@@ -83767,17 +83692,253 @@ class AppEvent {
   get isRegistration() { return this.#type === 'fluxappregister'; }
   get isUpdate() { return this.#type === 'fluxappupdate'; }
 
-  get isEncrypted() { return this.#spec instanceof SealedSpecBase; }
+  get isEncrypted() { return this.#spec.isEncrypted; }
 
   /**
    * Build the signature payload.
    * type + "2" + contentHash + timestamp + (extend ? "1" : "0")
    */
   get signaturePayload() {
-    return buildSignaturePayloadV2(
+    return (0,src/* buildSignaturePayloadV2 */.r85)(
       this.#type, this.#version, this.#contentHash, this.#timestamp, this.#extend,
     );
   }
+
+  /**
+   * The message a node takes at its register or update door: this event with
+   * the owner's signature over `signaturePayload`, its spec in the sparse form
+   * a submission carries.
+   *
+   * @param {string} signature - the owner's signature, base64
+   * @returns {{type: string, version: number, appSpecification: Object,
+   *   contentHash: string, timestamp: number, extend: boolean, signature: string}}
+   */
+  submission(signature) {
+    assertSignature(signature, 'AppEvent');
+    return { ...this.verifyRequest(), signature };
+  }
+
+  /**
+   * What a node's verify route takes to check this message before it is
+   * signed: the submission without its signature.
+   *
+   * @returns {{type: string, version: number, appSpecification: Object,
+   *   contentHash: string, timestamp: number, extend: boolean}}
+   */
+  verifyRequest() {
+    return {
+      type: this.#type,
+      version: this.#version,
+      appSpecification: this.#wireSpecification(),
+      contentHash: this.#contentHash,
+      timestamp: this.#timestamp,
+      extend: this.#extend,
+    };
+  }
+
+  /**
+   * This message with its private spec sealed to a node key the network
+   * attested, bound to the message's content hash, time and type. The sealed
+   * message's bodies carry `{ name, owner, transportEncrypted }` and nothing
+   * else of the spec.
+   *
+   * @param {import('@runonflux/flux-spec').TransportCryptoProvider} provider
+   * @param {import('@runonflux/flux-spec').AttestedTransportKey} recipient
+   * @returns {Promise<AppEvent>}
+   */
+  async sealedTo(provider, recipient) {
+    if (typeof this.#spec.sealForTransport !== 'function') {
+      throw new Error('AppEvent.sealedTo: only a private spec (an OpenedSpec) is sealed for transport');
+    }
+    if (this.#sealedSpecification !== null) {
+      throw new Error('AppEvent.sealedTo: this message is already sealed');
+    }
+    const envelope = await this.#spec.sealForTransport({
+      provider,
+      recipient,
+      aad: (0,src/* buildTransportAad */.AiJ)({ contentHash: this.#contentHash, timestamp: this.#timestamp, type: this.#type }),
+    });
+    const sealed = new AppEvent({
+      type: this.#type,
+      spec: this.#spec,
+      version: this.#version,
+      contentHash: this.#contentHash,
+      timestamp: this.#timestamp,
+      extend: this.#extend,
+    });
+    sealed.#sealedSpecification = Object.freeze({
+      name: this.#spec.name, owner: this.#spec.owner, transportEncrypted: envelope.toJSON(),
+    });
+    return sealed;
+  }
+
+  /** The spec as this message carries it: sparse in the clear, or sealed for a private app. */
+  #wireSpecification() {
+    if (this.#sealedSpecification !== null) return this.#sealedSpecification;
+    if (this.#spec.isEncrypted) {
+      throw new Error('AppEvent: a private spec is carried sealed; build its message with appEventFor and a seal');
+    }
+    return this.#spec.serialize();
+  }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/AppEventLegacy.js
+
+
+
+/** The envelope version a v1-v8 message is carried in. */
+const LEGACY_ENVELOPE_VERSION = 1;
+
+/**
+ * AppEventLegacy — an unsigned v1-v8 message (envelope version 1): what an
+ * owner signs to register or update an app. Signed, it is a
+ * SignedAppEventLegacy; paid for, a ConfirmedAppEventLegacy.
+ *
+ * The owner signs the type, the envelope version, the spec's canonical form
+ * and the timestamp as one text. A v1-v8 message has no `extend` flag: the
+ * term it buys is the spec's own `expire`.
+ */
+class AppEventLegacy {
+  #type;
+  #spec;
+  #timestamp;
+
+  /**
+   * @param {Object} fields
+   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
+   * @param {Object} fields.spec - a v1-v8 spec instance, cleartext or sealed
+   * @param {number} fields.timestamp - milliseconds since epoch
+   */
+  constructor({ type, spec, timestamp }) {
+    // A private v8 spec is sealed before its owner signs it, and the signature
+    // covers the sealed form; readable, it has no form this message may carry.
+    if (spec && spec.isEncrypted && !spec.sealed) {
+      throw new Error('AppEventLegacy: a private spec is signed sealed; build its message with appEventFor and a seal');
+    }
+    // A legacy message signs over the spec's canonical form, so a spec with
+    // none cannot be carried by one.
+    if (!spec || typeof spec.toCanonical !== 'function' || spec.toCanonical() == null) {
+      throw new Error('AppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+    }
+    this.#type = type;
+    this.#spec = spec;
+    this.#timestamp = timestamp;
+    Object.freeze(this);
+  }
+
+  get type() { return this.#type; }
+  get version() { return LEGACY_ENVELOPE_VERSION; }
+  get spec() { return this.#spec; }
+  get timestamp() { return this.#timestamp; }
+
+  get isRegistration() { return this.#type === 'fluxappregister'; }
+  get isUpdate() { return this.#type === 'fluxappupdate'; }
+
+  /** The text the owner signs. */
+  get signaturePayload() {
+    return (0,src/* buildSignaturePayload */.rEw)(this.#type, LEGACY_ENVELOPE_VERSION, this.#spec.toCanonical(), this.#timestamp);
+  }
+
+  /**
+   * The message a node takes at its register or update door: this event with
+   * the owner's signature over `signaturePayload`, its spec in the canonical
+   * form the signature covers.
+   *
+   * @param {string} signature - the owner's signature, base64
+   * @returns {{type: string, version: number, appSpecification: Object,
+   *   timestamp: number, signature: string}}
+   */
+  submission(signature) {
+    assertSignature(signature, 'AppEventLegacy');
+    return {
+      type: this.#type,
+      version: LEGACY_ENVELOPE_VERSION,
+      appSpecification: this.#spec.toCanonical(),
+      timestamp: this.#timestamp,
+      signature,
+    };
+  }
+
+  /**
+   * What a node's verify route takes to check this message before it is
+   * signed: the spec, in the canonical form the signature will cover.
+   *
+   * @returns {Object}
+   */
+  verifyRequest() {
+    return this.#spec.toCanonical();
+  }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/appEventFor.js
+
+
+
+
+/** The unsigned message for a spec carried as it is: cleartext, or a v8 spec its owner already sealed. */
+function eventFor({
+  type, spec, timestamp, extend,
+}) {
+  if (spec.version >= 9) {
+    return new AppEvent({
+      type, spec, version: 2, contentHash: spec.contentHash(), timestamp, extend,
+    });
+  }
+  return new AppEventLegacy({ type, spec, timestamp });
+}
+
+/**
+ * How a private spec's message is sealed, for each channel a private spec
+ * travels. A v8 spec is sealed by its owner and the signature covers the
+ * sealed form; a v9 message is signed over the cleartext's content hash and
+ * its spec sealed to the network's attested transport key.
+ */
+const SEALS = {
+  [src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY]: async (fields, { provider }) => new AppEventLegacy({
+    type: fields.type, spec: await fields.spec.seal(provider), timestamp: fields.timestamp,
+  }),
+  [src/* VIEW_MECHANISM */.YaE.HPKE_VIEW]: (fields, { provider, recipient }) => eventFor(fields).sealedTo(provider, recipient),
+};
+
+/**
+ * The unsigned message that registers or updates an app with `spec`: an
+ * AppEvent (envelope version 2) for a v9+ spec, an AppEventLegacy (envelope
+ * version 1) for a v1-v8 one. Either answers `signaturePayload`, the text the
+ * owner signs, `verifyRequest()`, what a node checks it with first, and
+ * `submission(signature)`, the message a node takes.
+ *
+ * A private spec — the OpenedSpec of one — is sealed as its message is built,
+ * through the channel its `viewMechanism` names, so its message carries the
+ * sealed spec and nothing that would publish its contents.
+ *
+ * @param {Object} fields
+ * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
+ * @param {Object} fields.spec - a cleartext spec, or the OpenedSpec of a private one
+ * @param {number} fields.timestamp - milliseconds since epoch
+ * @param {boolean} [fields.extend] - whether a v9+ message buys a new term;
+ *   true on a registration. A v1-v8 message has no such flag.
+ * @param {{provider: Object, recipient?: Object}} [fields.seal] - for a private
+ *   spec, the seal its channel takes: under the enterprise key an
+ *   EnterpriseSealProvider for the node key the app is sealed to; under the
+ *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to
+ * @returns {Promise<AppEvent|AppEventLegacy>}
+ */
+async function appEventFor({
+  type, spec, timestamp, extend, seal,
+}) {
+  const fields = {
+    type, spec, timestamp, extend,
+  };
+  if (!(spec.isEncrypted && !spec.sealed)) {
+    if (seal !== undefined) throw new Error('appEventFor: only a private spec is sealed');
+    return eventFor(fields);
+  }
+  const sealWith = SEALS[spec.viewMechanism];
+  if (!sealWith) throw new Error(`appEventFor: no seal for a spec viewed by ${spec.viewMechanism}`);
+  if (seal === undefined) {
+    throw new Error('appEventFor: a private spec is carried sealed; pass the seal its viewMechanism takes');
+  }
+  return sealWith(fields, seal);
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/renewal.js
@@ -83848,7 +84009,7 @@ class SignedAppEvent {
       throw new Error('SignedAppEvent: requires a v9+ spec');
     }
 
-    const spec = deserializeSpec_deserializeSpec(specBlob);
+    const spec = deserializeSpec(specBlob);
 
     return new SignedAppEvent({
       type: doc.type,
@@ -83910,7 +84071,7 @@ class SignedAppEvent {
     // Before the reconcile below: for a sealed spec that reconcile is deferred
     // to after decrypt, so this is the only thing standing between an absent
     // hash and a signable payload containing the text "null".
-    digest_assertContentHashDigest(this.#contentHash);
+    assertContentHashDigest(this.#contentHash);
 
     // A v9 signature commits to a content hash, not to the spec: the signed
     // payload is type + version + contentHash + timestamp + extend. So a
@@ -83975,7 +84136,7 @@ class SignedAppEvent {
   get isRegistration() { return this.#type === 'fluxappregister'; }
   get isUpdate() { return this.#type === 'fluxappupdate'; }
 
-  get isEncrypted() { return this.#spec instanceof SealedSpecBase_SealedSpecBase; }
+  get isEncrypted() { return this.#spec instanceof SealedSpecBase; }
 
   /**
    * Assess whether this update is a content-unchanged renewal (so a
@@ -84108,7 +84269,7 @@ class SignedAppEvent {
    * @throws {ValidationError} CONTENT_HASH_MISMATCH if the content is not what was signed
    */
   async decryptAndVerify(cryptoProvider) {
-    if (!(this.#spec instanceof SealedSpecBase_SealedSpecBase)) {
+    if (!(this.#spec instanceof SealedSpecBase)) {
       throw new Error(
         'decryptAndVerify: spec is not encrypted — a cleartext spec is reconciled at construction',
       );
@@ -84258,7 +84419,7 @@ class ConfirmedAppEvent {
       throw new Error('ConfirmedAppEvent: requires a v9+ spec');
     }
 
-    const spec = deserializeSpec_deserializeSpec(specBlob);
+    const spec = deserializeSpec(specBlob);
 
     return new ConfirmedAppEvent({
       type: doc.type,
@@ -84326,7 +84487,7 @@ class ConfirmedAppEvent {
     // Before the reconcile below: for a sealed spec that reconcile is deferred
     // to after decrypt, so this is the only thing standing between an absent
     // hash and a signable payload containing the text "null".
-    digest_assertContentHashDigest(this.#contentHash);
+    assertContentHashDigest(this.#contentHash);
 
     // A v9 signature commits to a content hash, not to the spec: the signed
     // payload is type + version + contentHash + timestamp + extend. So a
@@ -84395,7 +84556,7 @@ class ConfirmedAppEvent {
   get isRegistration() { return this.#type === 'fluxappregister'; }
   get isUpdate() { return this.#type === 'fluxappupdate'; }
 
-  get isEncrypted() { return this.#spec instanceof SealedSpecBase_SealedSpecBase; }
+  get isEncrypted() { return this.#spec instanceof SealedSpecBase; }
 
   /**
    * Assess whether this update is a content-unchanged renewal (so a
@@ -84507,7 +84668,7 @@ class ConfirmedAppEvent {
    * @throws {ValidationError} CONTENT_HASH_MISMATCH if the content is not what was signed
    */
   async decryptAndVerify(cryptoProvider) {
-    if (!(this.#spec instanceof SealedSpecBase_SealedSpecBase)) {
+    if (!(this.#spec instanceof SealedSpecBase)) {
       throw new Error(
         'decryptAndVerify: spec is not encrypted — a cleartext spec is reconciled at construction',
       );
@@ -84777,7 +84938,7 @@ class IngressAttestation {
  * The signature verifier is the caller's too, so the caller chooses whether a
  * legacy spelling of a signature is accepted.
  *
- * @param {Object} event - SignedAppEvent, ConfirmedAppEvent or AppEventLegacy
+ * @param {Object} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
  * @param {Object} opts
  * @param {function(string, string, string): Promise<boolean>} opts.verifyFn
  * @param {{owner: string}|null} [opts.previousState] - the app as it stands; required for an update
@@ -84827,7 +84988,7 @@ async function authorizeAppEvent_authorizeAppEvent(event, {
  * signature is spelled: pass `allowLegacyEncoding` for one (see
  * `verifySignature`).
  *
- * @param {Object} event - SignedAppEvent, ConfirmedAppEvent or AppEventLegacy
+ * @param {Object} event - SignedAppEvent, ConfirmedAppEvent, SignedAppEventLegacy or ConfirmedAppEventLegacy
  * @param {{allowLegacyEncoding?: boolean, curve?: import('../signature/verify.js').RecoveryCurve}} [options]
  * @returns {Promise<string[]>}
  */
@@ -84950,7 +85111,7 @@ class RegisteredSpec {
       else specDoc[key] = value;
     }
     return new RegisteredSpec({
-      spec: deserializeSpec_deserializeSpec(specDoc, { chain: context.chain, height: own.height }),
+      spec: deserializeSpec(specDoc, { chain: context.chain, height: own.height }),
       hash: own.hash,
       height: own.height,
       registeredAt: own.registeredAt ?? null,
@@ -84981,7 +85142,7 @@ class RegisteredSpec {
    * @returns {boolean}
    */
   get isEncrypted() {
-    return this.#spec instanceof SealedSpecBase_SealedSpecBase;
+    return this.#spec instanceof SealedSpecBase;
   }
 
   /**
@@ -86617,11 +86778,11 @@ class AppMessage {
 
   /**
    * The confirmed event: a ConfirmedAppEvent for a v2 message, an
-   * AppEventLegacy for a v1 one. Throws for a record that is not confirmed and
+   * ConfirmedAppEventLegacy for a v1 one. Throws for a record that is not confirmed and
    * for a legacy message whose spec this library cannot read.
    * @param {{chain: import('@runonflux/flux-spec').Chain}} context - the chain
    *   the message is on; a legacy message's spec is judged on it
-   * @returns {ConfirmedAppEvent|AppEventLegacy}
+   * @returns {ConfirmedAppEvent|ConfirmedAppEventLegacy}
    */
   event({ chain } = {}) {
     if (!this.isConfirmed) throw new Error(`AppMessage ${this.#hash}: not a confirmed message`);
@@ -86635,7 +86796,7 @@ class AppMessage {
         ...this.#v2Contents(), ...payment, registeredAt,
       });
     }
-    return AppEventLegacy.deserialize({ ...this.#contents, hash: this.#hash, ...payment }, { chain });
+    return ConfirmedAppEventLegacy.deserialize({ ...this.#contents, hash: this.#hash, ...payment }, { chain });
   }
 
   /**
@@ -90138,26 +90299,33 @@ function readAppPayment(tx, {
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/domain/sealForStorage.js
 
 
+
 /**
- * Encrypt a cleartext spec into its at-rest SealedSpec, drawing the crypto
- * provider from the same registered factory the decrypt side uses. The encode
- * sibling of deserializeSpec — version dispatch and provider sourcing live here
- * in the domain library, never in consumers.
+ * Seal a private spec into its at-rest SealedSpec, drawing the crypto provider
+ * from the same registered factory the decrypt side uses. The encode sibling of
+ * deserializeSpec — version dispatch and provider sourcing live here in the
+ * domain library, never in consumers.
+ *
+ * The spec is an OpenedSpec: a private spec is readable only inside one, and
+ * it seals itself, so its contents reach bytes only as ciphertext.
  *
  * v9+ only: legacy (v8 enterprise) specs arrive already encrypted and are never
  * re-sealed node-side.
  *
- * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - cleartext spec
+ * @param {OpenedSpec} opened - the private spec, readable
  * @returns {Promise<import('./SealedSpecBase.js').SealedSpecBase>}
  */
-async function sealForStorage(spec) {
-  if (spec.version < 9) {
+async function sealForStorage(opened) {
+  if (!(opened instanceof OpenedSpec)) {
+    throw new Error('sealForStorage: a private spec is sealed from its OpenedSpec (OpenedSpec.fromSubmission)');
+  }
+  if (opened.version < 9) {
     throw new Error(
-      `sealForStorage: node-side storage encryption is v9+ only (got version ${spec.version}); legacy enterprise specs arrive pre-encrypted`,
+      `sealForStorage: node-side storage encryption is v9+ only (got version ${opened.version}); legacy enterprise specs arrive pre-encrypted`,
     );
   }
-  const provider = await SealedSpecV9.createProviderFor(spec.name, spec.owner);
-  return SealedSpecV9.fromSpec(spec, provider);
+  const provider = await SealedSpecV9.createProviderFor(opened.name, opened.owner);
+  return opened.seal(provider);
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/provider/query.js
@@ -90309,6 +90477,9 @@ function queryMatches(record, query = {}) {
 
 
 
+
+
+
 // The domain classes here take one; re-exported so a provider written against this
 // package keeps importing the interface from it.
 
@@ -90327,7 +90498,7 @@ function queryMatches(record, query = {}) {
 /* harmony export */   m: () => (/* binding */ cannotCancel),
 /* harmony export */   t: () => (/* binding */ cancellationExpire)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 /* harmony import */ var _validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1930);
 
 
@@ -90372,7 +90543,7 @@ function cannotCancel(spec) {
 /* harmony export */   yS: () => (/* binding */ COMPOSE_TEN_COMPONENTS)
 /* harmony export */ });
 /* unused harmony exports HOST_PORT_RANGE_CHANGE, HOST_PORT_RANGE_LEGACY, HOST_PORT_RANGE, BANNED_HOST_PORTS */
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 
 
 /**
@@ -90449,7 +90620,7 @@ function isBannedHostPort(port) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   k: () => (/* binding */ validateMountLayout)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 
 
 /**
@@ -90546,7 +90717,7 @@ function validateMountLayout(components, componentPath) {
 /* harmony export */   zG: () => (/* binding */ validateResourceCapacity)
 /* harmony export */ });
 /* unused harmony exports resourceRules, validateResourceTriple */
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 /* harmony import */ var _tierResourceModel_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(3590);
 /**
  * Resource validation for v1–v8 app specifications.
@@ -91185,7 +91356,7 @@ function coresOf(tenths) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   FluxAppSpecV8: () => (/* binding */ FluxAppSpecV8)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 /* harmony import */ var _component_AppComponentV8_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(5583);
 /* harmony import */ var _component_composeContext_js__WEBPACK_IMPORTED_MODULE_8__ = __nccwpck_require__(2060);
 /* harmony import */ var _validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(1930);
@@ -91322,7 +91493,7 @@ class FluxAppSpecV8 extends _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* 
     if ('enterprise' in blob) fields._enterpriseSentinel = blob.enterprise;
     const instance = new FluxAppSpecV8(fields, blob.compose || [], chain);
     (0,_validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_2__/* .assertRestrictionsValid */ .Gd)(instance, context.height);
-    (0,_validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_2__/* .assertSemanticValid */ .ZZ)(instance, context);
+    (0,_validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_2__/* .assertSemanticValid */ .ZZ)(instance, (0,_runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .submissionContext */ .gxv)(context, 'FluxAppSpecV8.fromSubmission'));
     return instance;
   }
 
@@ -91397,6 +91568,13 @@ class FluxAppSpecV8 extends _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* 
   get components() { return this.#componentsByName; }
   get contacts() { return this._field('contacts'); }
   get geolocation() { return this._field('geolocation'); }
+
+  /**
+   * A private v8 spec is sealed by its owner under the app's enterprise key
+   * and read back over the same channel. See VIEW_MECHANISM.
+   * @returns {string}
+   */
+  get viewMechanism() { return _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .VIEW_MECHANISM */ .YaE.ENTERPRISE_KEY; }
   get expire() { return this._field('expire'); }
 
   /** This spec with the shortest term the chain sells, which is how a v8 app is ended early. */
@@ -91778,7 +91956,7 @@ _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .FluxAppSpecBase */ .vmA.reg
 /* harmony export */   z8: () => (/* binding */ validateContactsGeo)
 /* harmony export */ });
 /* unused harmony exports heightOrCurrentEra, assertDocumentObject */
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4248);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
 /**
  * Input validation for legacy spec documents (v1-v8).
  *
@@ -92677,14 +92855,14 @@ function validateNodesStaticip(doc) {
 
 /***/ }),
 
-/***/ 4248:
+/***/ 2928:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
   Uyc: () => (/* reexport */ AES_GCM_NONCE_BYTES),
-  qix: () => (/* reexport */ Chain_ATTESTATION_PURPOSE),
+  qix: () => (/* reexport */ ATTESTATION_PURPOSE),
   xq6: () => (/* reexport */ Activation),
   qdX: () => (/* reexport */ AppComponentBase),
   Lpk: () => (/* reexport */ errorCodes_CODES),
@@ -92700,6 +92878,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   piJ: () => (/* reexport */ MAX_SUBSCRIPTION_SECONDS),
   EDt: () => (/* reexport */ MIN_SUBSCRIPTION_BLOCKS),
   CZO: () => (/* reexport */ Mount),
+  Vdr: () => (/* reexport */ OpenedSpec),
   W: () => (/* reexport */ Placement),
   IWU: () => (/* reexport */ Port),
   OvP: () => (/* reexport */ PricingModel),
@@ -92712,12 +92891,14 @@ __nccwpck_require__.d(__webpack_exports__, {
   JWr: () => (/* reexport */ SyncMode),
   $SN: () => (/* reexport */ SyncSettings),
   MPw: () => (/* reexport */ TRANSPORT_ALGORITHM),
+  hFN: () => (/* reexport */ TRANSPORT_ATTESTATION_MAX_AGE_MS),
   Ato: () => (/* reexport */ TRANSPORT_EXPORT_LABEL),
-  no1: () => (/* reexport */ constants_TRANSPORT_PURPOSE),
+  no1: () => (/* reexport */ TRANSPORT_PURPOSE),
   oIf: () => (/* reexport */ TransportCryptoProvider),
   Gjj: () => (/* reexport */ TransportEnvelope),
   q$v: () => (/* reexport */ UpdatePolicy),
   B2v: () => (/* reexport */ V9_ACTIVATION),
+  YaE: () => (/* reexport */ VIEW_MECHANISM),
   yI4: () => (/* reexport */ ValidationError_ValidationError),
   G0z: () => (/* reexport */ ValidationPurpose),
   gev: () => (/* reexport */ appPaymentAddress),
@@ -92731,6 +92912,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   rEw: () => (/* reexport */ buildSignaturePayload),
   r85: () => (/* reexport */ buildSignaturePayloadV2),
   pEZ: () => (/* reexport */ buildSpecViewAad),
+  AiJ: () => (/* reexport */ buildTransportAad),
   dFm: () => (/* reexport */ buildViewerKeyMessage),
   ifM: () => (/* reexport */ bytesToBase64),
   djW: () => (/* reexport */ canonicalJson_canonicalJson),
@@ -92756,18 +92938,20 @@ __nccwpck_require__.d(__webpack_exports__, {
   mC4: () => (/* reexport */ remainingSecondsAtTime),
   abv: () => (/* reexport */ remainingSecondsByHeight),
   vkN: () => (/* reexport */ remainingSecondsByTtl),
-  Ldx: () => (/* reexport */ Chain_requireChain),
+  Ldx: () => (/* reexport */ requireChain),
   RSQ: () => (/* reexport */ resourceTotalsFromStored),
   unH: () => (/* reexport */ resourceTotalsMismatch),
   V_s: () => (/* reexport */ storedResourceTotals),
+  gxv: () => (/* reexport */ submissionContext),
   duH: () => (/* reexport */ subscriptionSeconds),
   Tmq: () => (/* reexport */ termEndTimeByHeight),
   C2r: () => (/* reexport */ termEndTimeByTtl),
   n9Q: () => (/* reexport */ validateContentManifest),
-  pIM: () => (/* reexport */ ed25519_verifyEd25519)
+  pIM: () => (/* reexport */ verifyEd25519),
+  zSJ: () => (/* reexport */ verifyTransportPubkeyAttestation)
 });
 
-// UNUSED EXPORTS: AES_GCM_TAG_BYTES, APP_EVENT_SIG_DOMAIN, APP_EVENT_SIG_SEPARATOR, APP_PAYMENTS_FROM, APP_PAYMENT_ADDRESSES, ARCANE_REQUIRING_FEATURES, AppComponentV9, Assignment, AttestedTransportKey, BLOCKS_ALLOWANCE_INTERVAL, CONTENT_LOCATOR_AAD_REF, CanonicalInvariantError, DEFAULT_NODE_API_PORT, DatadogTelemetry, Dependency, ED25519_PUBKEY_BYTES, ED25519_SIGNATURE_BYTES, ENCRYPTION_FORCING_FEATURES, EXPIRE_INTERVAL_DROPPED, FEATURE_COUNT_KEYS, FEATURE_FLAGS, FEATURE_SUMMARY_KEYS, FLUXDRIVE_ARCANE_DOMAINS, GENERATION_RECORD_DOMAIN, GENERATION_ROLES, HAProxyHttpLoadBalancer, HAProxyTcpLoadBalancer, HeightSchedule, IDENTITY_MAJOR, LEGACY_STAGING_ENTRY_PATTERN, LivenessProbe, LoadBalancerProvider, MAX_DOCUMENT_DEPTH, MAX_MANIFEST_SLOTS, MESH_NODE_SLOT, MeshPort, NodeTierBase, NodeTierV9, OtlpTelemetry, OwnerAuthorizedViewerKey, PHRASES, PLATFORM_VOLUME_ENTRIES, PowerDnsLoadBalancer, PreStopHook, RESERVED_KEY_NAMES, ROLLOUT_MAX_LEAD_SECONDS, ROLLOUT_MAX_STAGGER_SECONDS, ROLLOUT_MIN_LEAD_SECONDS, ReplicaOverride, SEALED_SLOTS_KEY, SealProvider, SpecConstraintsBase, TRANSPORT_ATTESTATION_MAX_AGE_MS, TRANSPORT_ATTEST_DOMAIN, TRANSPORT_INFO, TelemetryProvider, TransportRecipient, VIEWER_KEY_DOMAIN, VIEWER_KEY_MAX_AGE_MS, X25519_PUBKEY_BYTES, appIdentityFromUuid, appNetworkNameFor, appUuid, arcaneSignedMessage, assertBindsAad, assertByteCap, assertEd25519Agrees, assertExpireWithinAllowance, assertMaxDepth, assertPairedSurrogates, assertValidContentManifest, attestationDigest, attestationMessage, authorizeViewerKey, base32Encode, base58CheckEncode, base58Decode, base58Encode, blobKeepDigest, blobUploadDigest, boundHostPorts, buildContentTransportAad, buildTransportAad, canonicalContentManifest, compareOwnerSigned, componentContinuations, componentDependencyEdges, componentKeysFor, containerHostnameFor, contentManifestHash, contentManifestSealAad, deepMerge, featureSummary, findReservedKeys, formerNamesFor, generationRecordHash, generationRecordRank, generationRecordText, generationRecordWellFormed, hasIdentityR, hostDiskGb, isComponentKey, isPastExpiry, isPrimeOrderKey, keptLocatorsHash, manifestPutDigest, manifestRank, meshComponentSlot, networkAliasesFor, nodeAddressesMatch, normalizePgpSecret, outranks, ownerSignedIsValid, parseDuration, platformEnvNames, platformEnvTokenRe, qualifiedNetworkAliasesFor, readResourceField, registrationIdentity, replicaNamesOf, reportDuplicateCopy, sealedSlots, sharedKey, signedInOwnership, standingNames, standingNamesRefusal, substitutePlatformEnv, sumResourceTotals, v7SecretsRefusal, validateSchema, verifyTransportPubkeyAttestation, withinMaxDepth
+// UNUSED EXPORTS: AES_GCM_TAG_BYTES, APP_EVENT_SIG_DOMAIN, APP_EVENT_SIG_SEPARATOR, APP_PAYMENTS_FROM, APP_PAYMENT_ADDRESSES, ARCANE_REQUIRING_FEATURES, AppComponentV9, Assignment, AttestedTransportKey, BLOCKS_ALLOWANCE_INTERVAL, CONTENT_LOCATOR_AAD_REF, CanonicalInvariantError, DEFAULT_NODE_API_PORT, DatadogTelemetry, Dependency, ED25519_PUBKEY_BYTES, ED25519_SIGNATURE_BYTES, ENCRYPTION_FORCING_FEATURES, EXPIRE_INTERVAL_DROPPED, FEATURE_COUNT_KEYS, FEATURE_FLAGS, FEATURE_SUMMARY_KEYS, FLUXDRIVE_ARCANE_DOMAINS, GENERATION_RECORD_DOMAIN, GENERATION_ROLES, HAProxyHttpLoadBalancer, HAProxyTcpLoadBalancer, HeightSchedule, IDENTITY_MAJOR, LEGACY_STAGING_ENTRY_PATTERN, LivenessProbe, LoadBalancerProvider, MAX_DOCUMENT_DEPTH, MAX_MANIFEST_SLOTS, MESH_NODE_SLOT, MeshPort, NodeTierBase, NodeTierV9, OtlpTelemetry, OwnerAuthorizedViewerKey, PHRASES, PLATFORM_VOLUME_ENTRIES, PowerDnsLoadBalancer, PreStopHook, RESERVED_KEY_NAMES, ROLLOUT_MAX_LEAD_SECONDS, ROLLOUT_MAX_STAGGER_SECONDS, ROLLOUT_MIN_LEAD_SECONDS, ReplicaOverride, SEALED_SLOTS_KEY, SealProvider, SpecConstraintsBase, TRANSPORT_ATTEST_DOMAIN, TRANSPORT_INFO, TelemetryProvider, TransportRecipient, VIEWER_KEY_DOMAIN, VIEWER_KEY_MAX_AGE_MS, X25519_PUBKEY_BYTES, appIdentityFromUuid, appNetworkNameFor, appUuid, arcaneSignedMessage, assertBindsAad, assertByteCap, assertEd25519Agrees, assertExpireWithinAllowance, assertMaxDepth, assertPairedSurrogates, assertValidContentManifest, attestationDigest, attestationMessage, authorizeViewerKey, base32Encode, base58CheckEncode, base58Decode, base58Encode, blobKeepDigest, blobUploadDigest, boundHostPorts, buildContentTransportAad, canonicalContentManifest, compareOwnerSigned, componentContinuations, componentDependencyEdges, componentKeysFor, containerHostnameFor, contentManifestHash, contentManifestSealAad, deepMerge, featureSummary, findReservedKeys, formerNamesFor, generationRecordHash, generationRecordRank, generationRecordText, generationRecordWellFormed, hasIdentityR, hostDiskGb, isComponentKey, isPastExpiry, isPrimeOrderKey, keptLocatorsHash, manifestPutDigest, manifestRank, meshComponentSlot, networkAliasesFor, nodeAddressesMatch, normalizePgpSecret, outranks, ownerSignedIsValid, parseDuration, platformEnvNames, platformEnvTokenRe, qualifiedNetworkAliasesFor, readResourceField, registrationIdentity, replicaNamesOf, reportDuplicateCopy, sealedSlots, sharedKey, signedInOwnership, standingNames, standingNamesRefusal, substitutePlatformEnv, sumResourceTotals, v7SecretsRefusal, validateSchema, withinMaxDepth
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/depth.js
 /**
@@ -96037,7 +96221,7 @@ function hasIdentityR(signature) {
  * @returns {boolean} false for anything that is not a valid signature under the rule
  * @throws {TypeError} when an argument is not a Uint8Array
  */
-function ed25519_verifyEd25519(signature, message, publicKey) {
+function verifyEd25519(signature, message, publicKey) {
   for (const [name, value] of [['signature', signature], ['message', message], ['publicKey', publicKey]]) {
     if (!(value instanceof Uint8Array)) throw new TypeError(`verifyEd25519: ${name} must be a Uint8Array`);
   }
@@ -96099,10 +96283,10 @@ async function assertEd25519Agrees(verify) {
  * `default` signs a node's per-app transport key; `app` an encrypted app's
  * validation; `mesh` a mesh membership voucher; `cdn` content delivery.
  */
-const Chain_ATTESTATION_PURPOSE = Object.freeze({
+const ATTESTATION_PURPOSE = Object.freeze({
   DEFAULT: 'default', APP: 'app', MESH: 'mesh', CDN: 'cdn',
 });
-const PURPOSES = new Set(Object.values(Chain_ATTESTATION_PURPOSE));
+const PURPOSES = new Set(Object.values(ATTESTATION_PURPOSE));
 
 /**
  * A Flux chain's parameters, as fluxd defines them for that network: the block
@@ -96354,7 +96538,7 @@ function assertHeight(method, field, value) {
  * @param {string} where - the caller, for the message
  * @returns {Chain}
  */
-function Chain_requireChain(chain, where) {
+function requireChain(chain, where) {
   if (!(chain instanceof Chain)) {
     throw new TypeError(`${where}: a chain is required (Chain.named(<fluxd chain name>)), got ${chain === undefined ? 'none' : typeof chain}`);
   }
@@ -96406,7 +96590,7 @@ function assertNetworks(owner, byNetwork) {
 }
 
 function entryFor(owner, byNetwork, chain) {
-  Chain_requireChain(chain, owner);
+  requireChain(chain, owner);
   const network = chain.rulesNetwork;
   if (!Object.hasOwn(byNetwork, network)) {
     const follows = network === chain.name ? '' : ` (which follows "${network}")`;
@@ -96453,7 +96637,7 @@ class Activation {
    * @returns {number} the height the rule took effect at on that chain
    */
   heightOn(chain) {
-    Chain_requireChain(chain, 'Activation');
+    requireChain(chain, 'Activation');
     const started = this.#name === null ? undefined : chain.activationHeightFor(this.#name);
     return started ?? entryFor('Activation', this.#heights, chain);
   }
@@ -96597,7 +96781,7 @@ const MIN_SUBSCRIPTION_BLOCKS = new HeightSchedule({
  * @returns {number}
  */
 function expiresAtHeightFor({ height, expire, chain }) {
-  Chain_requireChain(chain, 'expiresAtHeightFor');
+  requireChain(chain, 'expiresAtHeightFor');
   if (!Number.isFinite(height)) {
     throw new Error(`expiresAtHeightFor: height must be a number, got ${typeof height} (${height})`);
   }
@@ -96615,7 +96799,7 @@ function expiresAtHeightFor({ height, expire, chain }) {
  * @returns {number}
  */
 function subscriptionSeconds({ height, expire, chain }) {
-  Chain_requireChain(chain, 'subscriptionSeconds');
+  requireChain(chain, 'subscriptionSeconds');
   return chain.secondsBetween(height, expiresAtHeightFor({ height, expire, chain }));
 }
 
@@ -96655,7 +96839,7 @@ const CURRENT_ERA_HEIGHT = Number.MAX_SAFE_INTEGER;
 function expireAllowanceEntry(expire, { height, maxSeconds, chain } = {}) {
   const judgedAt = height === CURRENT_ERA_HEIGHT ? 'now' : `at height ${height}`;
   const heightMeta = height === CURRENT_ERA_HEIGHT ? {} : { height };
-  Chain_requireChain(chain, 'expireAllowanceEntry');
+  requireChain(chain, 'expireAllowanceEntry');
   for (const [name, value] of [['expire', expire], ['height', height], ['maxSeconds', maxSeconds]]) {
     if (!Number.isFinite(value)) {
       throw new Error(`expireAllowanceEntry: ${name} must be a number, got ${typeof value} (${value})`);
@@ -96717,7 +96901,7 @@ function assertExpireWithinAllowance(expire, context) {
  * @returns {boolean}
  */
 function isExpiredByHeight({ height, expire, currentHeight, chain }) {
-  Chain_requireChain(chain, 'isExpiredByHeight');
+  requireChain(chain, 'isExpiredByHeight');
   if (!Number.isFinite(currentHeight)) {
     throw new Error(`isExpiredByHeight: currentHeight must be a number, got ${typeof currentHeight} (${currentHeight})`);
   }
@@ -96766,7 +96950,7 @@ function isExpiredByTtl({ registeredAt, ttl, tipBlockTime }) {
  * @returns {{height: number}}
  */
 function expiryByHeight({ height, expire, chain }) {
-  Chain_requireChain(chain, 'expiryByHeight');
+  requireChain(chain, 'expiryByHeight');
   return { height: expiresAtHeightFor({ height, expire, chain }) };
 }
 
@@ -96799,7 +96983,7 @@ function expiryByTtl({ registeredAt, ttl }) {
  * @returns {number|Promise<number>}
  */
 function termEndTimeByHeight({ height, expire, chain }, clock) {
-  Chain_requireChain(chain, 'termEndTimeByHeight');
+  requireChain(chain, 'termEndTimeByHeight');
   const endHeight = expiresAtHeightFor({ height, expire, chain });
   if (endHeight <= clock.currentHeight) {
     if (typeof clock.blockTimeAt !== 'function') {
@@ -96847,7 +97031,7 @@ function isPastExpiry(expiry, clock) {
 function remainingSecondsByHeight({
   height, expire, currentHeight, chain,
 }) {
-  Chain_requireChain(chain, 'remainingSecondsByHeight');
+  requireChain(chain, 'remainingSecondsByHeight');
   if (isExpiredByHeight({
     height, expire, currentHeight, chain,
   })) return 0;
@@ -96922,7 +97106,7 @@ const MESSAGE_HASH = /^[0-9a-f]{64}$/;
  * @returns {string}
  */
 function appPaymentAddress(chain, height) {
-  Chain_requireChain(chain, 'appPaymentAddress');
+  requireChain(chain, 'appPaymentAddress');
   return APP_PAYMENT_ADDRESSES.at(chain, height).at(-1);
 }
 
@@ -96945,7 +97129,7 @@ function appPaymentAddress(chain, height) {
 function appPaymentOutputs({
   chain, height, hash, valueSat, change = null,
 }) {
-  Chain_requireChain(chain, 'appPaymentOutputs');
+  requireChain(chain, 'appPaymentOutputs');
   if (typeof hash !== 'string' || !MESSAGE_HASH.test(hash)) {
     throw new TypeError(`appPaymentOutputs: hash must be 64 lowercase hex characters, got ${hash}`);
   }
@@ -100245,7 +100429,59 @@ const PricingModel = Object.freeze({
   UNIFIED: 'unified',
 });
 
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/privateSubmission.js
+/**
+ * The context key that lets a spec door validate under the private rules,
+ * under which fields that must never travel in the clear are allowed. Held by
+ * this module and handed only to OpenedSpec, the one door whose result has no
+ * wire form: a symbol no other module can name, so no caller can ask for the
+ * private rules and keep a plain spec.
+ */
+const PRIVATE_SUBMISSION = Symbol('flux-spec private submission');
+
+/**
+ * The context a door runs semantic validation under. `encrypted` is true only
+ * for a spec OpenedSpec.fromSubmission is validating; a caller asking for it
+ * directly is refused, so no door hands back a plain spec holding what may
+ * only be published sealed.
+ *
+ * @param {Object} context - the door's caller's context
+ * @param {string} door - the door asking, for the message
+ * @returns {Object}
+ */
+function submissionContext(context, door) {
+  if (context.encrypted === true) {
+    throw new Error(`${door}: a private spec is validated by OpenedSpec.fromSubmission, which keeps its contents off the wire`);
+  }
+  return { ...context, encrypted: context[PRIVATE_SUBMISSION] === true };
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/viewMechanism.js
+/**
+ * The two channels a private spec travels, one per generation. A version that
+ * can be private seals with one and is read back over the same one, so a
+ * cleartext spec and its sealed form give the same answer.
+ *
+ * HPKE_VIEW: the owner signs the cleartext's content hash and the submission
+ * is sealed to the network's attested transport key; the node seals it for
+ * storage. A viewer presents a throwaway key the owner signed, and the node
+ * re-seals the cleartext to it; the storage key never leaves the node. v9.
+ *
+ * ENTERPRISE_KEY: the owner seals the spec to a node key for that owner and app
+ * before signing, and the signature covers the sealed form. A viewer presents
+ * a one-off key the node re-encrypts the payload to. v8.
+ *
+ * Values are this library's contract, not any HTTP header. A client maps them
+ * to the routes and headers it uses, and that mapping lives in the client.
+ */
+const VIEW_MECHANISM = Object.freeze({
+  HPKE_VIEW: 'hpke-view',
+  ENTERPRISE_KEY: 'enterprise-key',
+});
+
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/FluxAppSpecBase.js
+
+
 
 
 
@@ -100310,6 +100546,7 @@ const versionRegistry = globalThis[REGISTRY_KEY]
  * `validateSemantics()` alone does not make it valid, because it assumes the
  * schema has run. A spec from outside the library comes through a door.
  */
+
 class FluxAppSpecBase extends DomainObject {
   /**
    * Cleartext spec — always false. Encrypted specs use SealedSpecBase,
@@ -100346,7 +100583,7 @@ class FluxAppSpecBase extends DomainObject {
    */
   constructor(fields, chain = null) {
     super();
-    this.#chain = chain === null ? null : Chain_requireChain(chain, this.constructor.name);
+    this.#chain = chain === null ? null : requireChain(chain, this.constructor.name);
     if (new.target === FluxAppSpecBase) {
       throw new Error('FluxAppSpecBase is abstract — use a version class');
     }
@@ -100419,7 +100656,8 @@ class FluxAppSpecBase extends DomainObject {
    * the spec class doesn't carry (e.g. whether the spec will be submitted as
    * encrypted, which is needed for the imageAuth-requires-encryption check).
    * `fromSubmission` passes its caller's context; `fromCanonical` reads under
-   * INSPECTION unless told otherwise.
+   * INSPECTION unless told otherwise. Through either door `encrypted` is true
+   * only for a spec OpenedSpec.fromSubmission is validating.
    *
    * @param {Object} [context]
    * @param {string} [context.purpose] - which question is being asked; see
@@ -100545,7 +100783,7 @@ class FluxAppSpecBase extends DomainObject {
     const instance = new this(derived);
 
     // Semantic validation (cross-field + single-field rules beyond schema)
-    const semanticErrors = instance.validateSemantics(context);
+    const semanticErrors = instance.validateSemantics(submissionContext(context, 'FluxAppSpecBase.fromSubmission'));
     if (semanticErrors.length > 0) {
       throw new ValidationError_ValidationError(semanticErrors);
     }
@@ -100609,7 +100847,7 @@ class FluxAppSpecBase extends DomainObject {
     // unless the caller says otherwise: submission-only rules answer a question
     // nobody is asking here.
     const semanticErrors = instance.validateSemantics({
-      purpose: ValidationPurpose.INSPECTION, ...context,
+      purpose: ValidationPurpose.INSPECTION, ...submissionContext(context, 'FluxAppSpecBase.fromCanonical'),
     });
     if (semanticErrors.length > 0) {
       throw new ValidationError_ValidationError(semanticErrors);
@@ -100932,6 +101170,17 @@ class FluxAppSpecBase extends DomainObject {
    */
   get pricingModel() {
     return PricingModel.CHAIN_FLOOR;
+  }
+
+  /**
+   * The channel this version's private specs travel, one of VIEW_MECHANISM:
+   * how a private one is sealed and how its owner reads it back. null here: a
+   * version with no private form. v8 and v9 declare theirs.
+   *
+   * @returns {?string}
+   */
+  get viewMechanism() {
+    return null;
   }
 
   /**
@@ -109331,6 +109580,7 @@ function componentDependencyEdges(components) {
 
 
 
+
 // Schemas are .js modules (export default) rather than .json so the library
 // imports cleanly in both Node (16+) and browser bundlers, with no import
 // attributes (which would raise the Node floor) and no createRequire.
@@ -109386,7 +109636,8 @@ function collectContentMountOccurrences(spec) {
 /**
  * Fields/features whose presence requires the spec to be submitted encrypted: a
  * cleartext spec carrying any of them is rejected by validateSemantics under the
- * REGISTRATION purpose unless the caller states `encrypted: true`. Single source
+ * REGISTRATION purpose unless it is a private spec, validated by
+ * OpenedSpec.fromSubmission. Single source
  * of truth — the
  * flux-spec-policy FEATURE_REGISTRY mirrors these names for its forcesEncryption
  * flag, so the validation rule and the pricing/gating model can't drift.
@@ -109957,6 +110208,15 @@ class FluxAppSpecV9 extends FluxAppSpecBase {
    */
   get pricingModel() {
     return PricingModel.UNIFIED;
+  }
+
+  /**
+   * A private v9 spec is sealed to the network's transport key and read back
+   * through an HPKE view. See VIEW_MECHANISM.
+   * @returns {string}
+   */
+  get viewMechanism() {
+    return VIEW_MECHANISM.HPKE_VIEW;
   }
 
   // ── App-level dependencies — collection accessors ───────────────────────
@@ -111326,12 +111586,11 @@ class FluxAppSpecV9 extends FluxAppSpecBase {
     // document that already exists, and refusing to parse it would not unpublish
     // it. Neither has an encryption decision to state, so neither is asked for one.
     //
-    // Within REGISTRATION, silence means cleartext. The spec class cannot know
-    // its own encryption status — for v9 the receiving node decides whether to
-    // seal — so only the caller holding both the spec and that decision can say,
-    // and a caller who never says is indistinguishable from one who meant to and
-    // forgot. The difference between those two is a registry password published
-    // permanently, so only `encrypted: true`, said deliberately, lifts the rule.
+    // Within REGISTRATION, a spec is cleartext unless OpenedSpec.fromSubmission
+    // is validating it as a private one. The spec class cannot know its own
+    // encryption status, so the private rules belong to the one door whose
+    // result has no wire form: a spec holding a registry password can exist
+    // only where it cannot be published in the clear.
     // content: the manifest a spec stands on covers the slots the spec
     // declares, so a spec declaring none has no manifest to name.
     if (this.content !== null && !collectContentMountOccurrences(this).some((o) => o.kind === 'contentSlot')) {
@@ -111943,6 +112202,509 @@ const RenewalVerdict = Object.freeze({
   CHANGED: 'changed',
 });
 
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/constants.js
+/**
+ * Transport encryption constants.
+ *
+ * Centralised here so frontend (seal) and backend (open) never drift. Every
+ * value is also a canonical string that appears in the on-wire protocol —
+ * changing any of these is a wire-level breaking change and must bump a
+ * `_vN` suffix.
+ */
+
+/**
+ * HPKE suite identifier carried in TransportEnvelope.algorithm. Names the
+ * primitives only — both transport legs use the same suite:
+ *
+ *   KEM  = DHKEM(X25519, HKDF-SHA256)  (IANA kem_id  = 0x0020)
+ *   KDF  = HKDF-SHA256                 (IANA kdf_id  = 0x0001)
+ *   AEAD = AES-256-GCM                 (IANA aead_id = 0x0002)
+ *
+ * Submission (frontend → node) uses HPKE in EXPORT mode: the suite agrees a
+ * shared secret, `export()` derives a 32-byte symmetric key under
+ * TRANSPORT_EXPORT_LABEL, and the spec is AES-256-GCM'd locally — so the
+ * envelope carries an explicit `nonce`. View (node → frontend) uses HPKE
+ * single-shot seal, which manages its own nonce internally (no envelope nonce).
+ *
+ * If a new suite is introduced, define a separate constant with a new `_v*`
+ * suffix; do not overload this one.
+ */
+const TRANSPORT_ALGORITHM = 'HPKE-X25519-HKDF-SHA256-AES256GCM';
+
+/**
+ * HPKE `info` parameter for the app-submission direction (frontend → node).
+ *
+ * Acts as a protocol-wide domain separator inside HPKE's KDF schedule, so a
+ * ciphertext sealed under this info cannot be opened under another info
+ * even with the same recipient keypair.
+ */
+const TRANSPORT_INFO = 'FLUX_APP_TRANSPORT_v1';
+
+// consensus: content-locator-aad-ref
+/**
+ * The fixed AAD `ref` for a blob-locator-derivation request (frontend → node).
+ *
+ * The frontend seals the plaintext `contentHash` (the fingerprint the locator
+ * scheme hides) toward the node's per-app transport key and POSTs it to derive
+ * the blob's locator — the `contentHash` never travels in the clear. This `ref`
+ * is the AAD context (via `buildContentTransportAad`) that both sides bind, so a
+ * captured locator request can't be opened as a submission part (whose ref is a
+ * `sha256:<hex>` blob hash or `manifest:v<n>`) and vice-versa. Frontend (seal)
+ * and node (open) MUST use this exact value — that drift-safety is why it lives
+ * here, the same reason the manifest's canonical form does.
+ */
+const CONTENT_LOCATOR_AAD_REF = 'bloblocator';
+
+/**
+ * What a sealed submission is for, bound into its AAD as `type`.
+ *
+ * A blob sealed for one purpose cannot be opened as another: an image check
+ * cannot be replayed as a registration, nor a registration as an update. The
+ * register and update values are the message type the owner signs, so the node
+ * binds the signed type directly.
+ */
+const TRANSPORT_PURPOSE = Object.freeze({
+  REGISTER: 'fluxappregister',
+  UPDATE: 'fluxappupdate',
+  PREFLIGHT: 'fluxapppreflight',
+});
+
+/**
+ * HPKE `export()` label for the submission direction (frontend → node).
+ *
+ * In export mode the sender and the node-side receiver each derive the same
+ * 32-byte symmetric key by exporting from their HPKE context under this label;
+ * the bulk spec is then AES-256-GCM'd locally on each side. This is DISTINCT
+ * from TRANSPORT_INFO above — `info` is the HPKE context domain separator
+ * (createSenderContext / OSSL_HPKE setup), while this is the key-derivation
+ * label fed to `export()`. They must each match the node-side derivation
+ * exactly; a swap silently yields a wrong key and an AEAD auth failure with no
+ * other symptom.
+ */
+const TRANSPORT_EXPORT_LABEL = 'FLUX_TRANSPORT_v1';
+
+/**
+ * HPKE `info` parameter for the spec-view direction (node → frontend).
+ *
+ * Distinct from TRANSPORT_INFO so a submission-direction ciphertext cannot
+ * be replayed as a view-direction response and vice versa.
+ */
+const SPEC_VIEW_INFO = 'FLUX_APP_SPEC_VIEW_v1';
+
+/**
+ * Domain separator prefix used inside the transport-pubkey attestation
+ * message (the thing the benchmark channel signs with the network
+ * attestation key).
+ *
+ * Distinct from the ConfirmedAppEvent attestation format so that a signature
+ * valid in one context cannot be replayed in the other — the prefixes
+ * give the two messages non-overlapping byte layouts. The same attestation
+ * key signs several distinct message types, so each one carries its own
+ * prefix.
+ */
+const TRANSPORT_ATTEST_DOMAIN = 'FLUX_TRANSPORT_PUBKEY_v1';
+
+/**
+ * Recommended freshness window for a transport-pubkey attestation: 24 hours.
+ *
+ * A recommendation, not a default — `verifyTransportPubkeyAttestation` requires
+ * the caller to state a window, so this is something to reach for rather than
+ * something anyone gets by saying nothing.
+ *
+ * Sized against where the check runs. The consumer is a browser, and a browser
+ * whose clock is wrong by more than a day cannot complete a TLS handshake in the
+ * first place — certificate validity is checked against that same clock — so it
+ * could never have reached a node to fetch the attestation. A day is therefore
+ * wide enough that no browser able to make the request will trip it, while still
+ * meaning a captured attestation is not good indefinitely.
+ */
+const TRANSPORT_ATTESTATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Expected byte lengths for validation. Used by TransportEnvelope and the
+ * attestation helpers so malformed inputs fail early rather than inside
+ * crypto primitives with opaque errors.
+ */
+const X25519_PUBKEY_BYTES = 32;
+const ED25519_SIGNATURE_BYTES = 64;
+const ED25519_PUBKEY_BYTES = 32;
+const AES_GCM_TAG_BYTES = 16;
+// AES-256-GCM nonce length for the export-mode submission leg. Mirrors the
+// node-side aeadCrypto NONCE_BYTES so the envelope `nonce` validates identically
+// on both ends of the channel.
+const AES_GCM_NONCE_BYTES = 12;
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/OpenedSpec.js
+
+
+
+
+
+
+
+
+/** The sealed class each private channel stores a spec as, registered by the package that holds it. */
+const sealedForms = new Map();
+
+/**
+ * OpenedSpec — a private app's spec, readable: `isEncrypted`, not `sealed`.
+ *
+ * Obtained two ways, and no other: `SealedSpecV8.decrypt()` or
+ * `SealedSpecV9.decrypt()` open a sealed spec; `OpenedSpec.fromSubmission()`
+ * validates a new private spec under the private rules. Wraps a real spec
+ * class instance (FluxAppSpecV8 or FluxAppSpecV9) and answers for it: the
+ * version's whole public surface is delegated, so a caller asks this object
+ * rather than reaching past it.
+ *
+ * - `.seal(provider)` → the spec sealed for storage, by the version's sealed class
+ * - `.sealForTransport(...)` → the spec sealed to an attested node key, for submission
+ * - `.validateContents()` → run the version's rules without producing a blob
+ *
+ * **The raw instance does not leave, so there is nothing here to serialize.**
+ * That is the whole of the rule, and it is now structural rather than enforced:
+ * the inner spec is private and no member hands it out, so a caller cannot get
+ * at a wire form through this object. `serialize` and `allSerializations` are
+ * deliberately NOT delegated, and openedSpecIsComplete.test.js pins that
+ * in both directions — a new member on any spec class fails until it is
+ * delegated or recorded as withheld.
+ *
+ * It used to be enforced by sabotage instead: the constructor replaced
+ * `serialize` on the inner instance with a throwing property. That guarded one
+ * door of several. `allSerializations()` built the same bytes under another
+ * name with nothing stopping it, and `toCanonical()` hands over the same
+ * content by design. What actually made the difference was removing the way
+ * out — a `.spec` accessor advertising itself as the route to "the full class
+ * API", which callers took: FluxOS carried `spec.spec || spec` for months on a
+ * call that was delegated here all along.
+ *
+ * `toCanonical()` stays available on purpose: it is the signing and hashing
+ * form and it stays in memory.
+ */
+class OpenedSpec {
+  #spec;
+  #sealedSpec;
+
+  /**
+   * Register the sealed class a private channel stores a spec as. Called by
+   * each sealed class at module load, as spec versions register theirs.
+   *
+   * @param {string} viewMechanism - one of VIEW_MECHANISM
+   * @param {{fromSpec: function(Object, Object): Promise<Object>}} SealedClass
+   */
+  static registerSealedForm(viewMechanism, SealedClass) {
+    if (!sealedForms.has(viewMechanism)) sealedForms.set(viewMechanism, SealedClass);
+  }
+
+  /**
+   * Validate a new private spec and hold it readable: the only door to the
+   * private rules, under which fields that must never travel in the clear are
+   * allowed. What comes out has no wire form; its routes to bytes are the
+   * seals below.
+   *
+   * @param {Object} blob - the spec as its owner wrote it
+   * @param {Object} [context] - as FluxAppSpecBase.fromSubmission takes it
+   * @returns {OpenedSpec}
+   * @throws {ValidationError} as the version's own door does
+   * @throws {Error} for a version with no private form
+   */
+  static fromSubmission(blob, context = {}) {
+    const VersionClass = blob && FluxAppSpecBase.getVersionClass(blob.version);
+    if (!VersionClass) {
+      throw new Error(`OpenedSpec.fromSubmission: no spec class registered for version ${blob && blob.version}`);
+    }
+    if (VersionClass.prototype.viewMechanism === null) {
+      throw new Error(`OpenedSpec.fromSubmission: a version ${blob.version} spec has no private form`);
+    }
+    const spec = VersionClass.fromSubmission(blob, { ...context, [PRIVATE_SUBMISSION]: true });
+    return new OpenedSpec({ spec, sealedSpec: null });
+  }
+
+  /**
+   * @param {Object} opts
+   * @param {import('./FluxAppSpecBase.js').FluxAppSpecBase} opts.spec - Real spec instance (V8 or V9)
+   * @param {?Object} opts.sealedSpec - the sealed spec it was opened from; null for a new private spec
+   */
+  constructor({ spec, sealedSpec }) {
+    this.#spec = spec;
+    this.#sealedSpec = sealedSpec;
+
+    // Like every sibling domain class. This one holds decrypted customer content
+    // and is cached by consumers — FDM keeps it for 24-48h — so a stray property
+    // written onto it lives as long as the cache entry and is shared by every
+    // reader of it. Freezing says so at the point of the write instead.
+    Object.freeze(this);
+  }
+
+  /**
+   * Run the version's own rules over the decrypted contents.
+   *
+   * Replaces the `decrypted.spec.serialize()` that three call sites used to do
+   * purely to hand a validator a blob. Same class, same rules — `deserialize`
+   * for gossip and chain replay, `fromSubmission` for a new submission — so
+   * which specs pass is unchanged. Only the blob stops escaping.
+   *
+   * The version-activation gate is NOT applied here: activation heights are
+   * chain policy and belong to the node, which has `version` from this wrapper.
+   * `height` is different: it is the height the contents are judged AT, for
+   * the rules a version gates by height, and absent it the current era applies
+   * (see `FluxAppSpecBase.fromSubmission`).
+   *
+   * @param {{purpose?: 'gossip'|'submission', height?: number}} [options]
+   * @throws {ValidationError} when the contents break the version's rules, and
+   *   on any other purpose, which would otherwise read as gossip and drop the
+   *   submission rules
+   */
+  validateContents({ purpose = 'gossip', height } = {}) {
+    if (purpose !== 'gossip' && purpose !== 'submission') {
+      throw new ValidationError_ValidationError([{
+        path: [],
+        code: errorCodes_CODES.UNKNOWN_VALIDATION_PURPOSE,
+        message: `Unknown validation purpose "${purpose}"`,
+        meta: { purpose, allowed: ['gossip', 'submission'] },
+        value: purpose,
+      }]);
+    }
+    const VersionClass = this.#spec.constructor;
+    const blob = this.#spec.serialize();
+    // The submission purpose really is a submission — FluxOS holds a v8
+    // enterprise blob's contents to submission rules here — so it states the
+    // encryption fact this wrapper is the only holder of: these contents came
+    // out of an envelope, and are going back into one. The gossip purpose is a
+    // read, and `deserialize` already answers under INSPECTION.
+    // A read takes the height the way every stored document carries it; a
+    // submission takes it in its context, since its document may not carry one.
+    if (purpose === 'submission') {
+      VersionClass.fromSubmission(blob, { [PRIVATE_SUBMISSION]: true, height, chain: this.#spec.chain });
+    } else {
+      VersionClass.deserialize(height === undefined ? blob : { ...blob, height }, { chain: this.#spec.chain });
+    }
+  }
+
+
+  /**
+   * An encrypted app: what this wrapper is. NOT delegated to #spec: the inner
+   * spec instance is the cleartext form, so its own isEncrypted is false.
+   */
+  // eslint-disable-next-line class-methods-use-this
+  get isEncrypted() { return true; }
+
+  /**
+   * Contents readable — this IS the decrypted view, so never sealed. The pair
+   * (isEncrypted: true, sealed: false) is exactly what distinguishes this
+   * wrapper: an encrypted app whose contents are currently readable.
+   */
+  get sealed() { return false; }
+
+  /**
+   * The content this app showed in the clear: none. NOT delegated to #spec:
+   * the inner spec is the decrypted form, and its contents were published
+   * sealed.
+   *
+   * @returns {Array<Object>}
+   */
+  // eslint-disable-next-line class-methods-use-this
+  clearContentErrors() { return []; }
+
+  // ── Convenience delegates to the spec ──────────────────────────────
+
+  /** The chain the wrapped spec was checked against. */
+  get chain() { return this.#spec.chain; }
+  get name() { return this.#spec.name; }
+  get version() { return this.#spec.version; }
+  get owner() { return this.#spec.owner; }
+  get description() { return this.#spec.description; }
+  get instances() { return this.#spec.instances; }
+  get placement() { return this.#spec.placement; }
+  get assignment() { return this.#spec.assignment; }
+  get activation() { return this.#spec.activation; }
+  get components() { return this.#spec.components; }
+
+  // Pricing asks the spec for its own shape rather than testing its version,
+  // so the wrapper has to answer for it like any other delegated fact.
+  get pricesFlatPerApp() { return this.#spec.pricesFlatPerApp; }
+  get contacts() { return this.#spec.contacts; }
+
+  // The fingerprint of the decrypted content — the value a v9 signature commits
+  // to. Delegated rather than left behind `.spec`, because reconciling it
+  // against the signed hash is the one thing a node holding a decrypted spec
+  // has to do, and reaching through the wrapper to do it discards the type
+  // guarantee `deploymentProvider` exists to keep. Not a wire form:
+  // `toCanonical()` is deliberately open on a decrypted spec for exactly this,
+  // while `serialize()` stays sealed.
+  contentHash() { return this.#spec.contentHash(); }
+
+  /** @throws {TypeError} always: a decrypted spec has no wire form, and no JSON form either */
+  toJSON() {
+    throw new TypeError('OpenedSpec: a decrypted spec has no wire form; reencrypt it, or hash its toCanonical()');
+  }
+
+  /**
+   * The signing and hashing form. Delegated for the same reason contentHash is:
+   * a caller that reaches through `.spec` to get it throws away the type
+   * guarantee this wrapper exists to hold, and every such caller then has to
+   * write `spec.spec || spec` and be right about when each half applies.
+   *
+   * Distinct from `serialize()`, which stays blocked. `toCanonical()` means "the
+   * form that is signed and hashed"; `serialize()` means "the wire/storage
+   * form", and emitting a decrypted spec's wire form is the mistake this class
+   * was built to prevent.
+   */
+  toCanonical() { return this.#spec.toCanonical(); }
+
+  /**
+   * Whether this spec conforms to a marketplace template. Delegated because the
+   * marketplace gate runs on every submission, encrypted or not, and it is one
+   * of the two calls that forced the `spec.spec || spec` unwrap on the
+   * submission path.
+   */
+  matchesTemplate(templateSpec, userConfigurable = []) {
+    return this.#spec.matchesTemplate(templateSpec, userConfigurable);
+  }
+
+  /**
+   * Whether the app's paid life has run out. Delegated because a node holding a
+   * decrypted spec still has to expire it, and reaching through `.spec` to ask
+   * is how the unwrap habit starts.
+   */
+  isExpired(state, clock) { return this.#spec.isExpired(state, clock); }
+
+  expiresAt(state) { return this.#spec.expiresAt(state); }
+
+  /** The paid term's length in seconds, delegated as `isExpired` is. */
+  termSeconds(state) { return this.#spec.termSeconds(state); }
+
+  /** Seconds of the paid term left, delegated as `isExpired` is. */
+  remainingSeconds(state, clock) { return this.#spec.remainingSeconds(state, clock); }
+
+  /** Seconds of the paid term left at a time, delegated as `isExpired` is. */
+  remainingSecondsAt(state, time) { return this.#spec.remainingSecondsAt(state, time); }
+
+  /** When the paid term ends, as a time, delegated as `isExpired` is. */
+  termEndTime(state, clock) { return this.#spec.termEndTime(state, clock); }
+
+  /** The canonical bytes an owner signs. `toCanonical()` is open here, so the
+   * string built from it has no reason not to be. */
+  signingPayload() { return this.#spec.signingPayload(); }
+
+  /**
+   * Content equality against another spec.
+   *
+   * Note the asymmetry, which belongs to FluxAppSpecBase.equals rather than to
+   * this delegation: it returns false for anything that is not a
+   * FluxAppSpecBase, so `decrypted.equals(spec)` compares content while
+   * `spec.equals(decrypted)` is false. Compare in this direction, or compare
+   * `signingPayload()` on both.
+   */
+  equals(other) { return this.#spec.equals(other); }
+
+  /**
+   * The features that force this app onto an Arcane node. Delegated straight
+   * through rather than guarded: a version whose class has no such concept
+   * throws exactly as it would if the caller had asked the inner spec, and an
+   * invented answer would be worse than a missing one.
+   */
+  arcaneRequiredFeatures() { return this.#spec.arcaneRequiredFeatures(); }
+
+  get componentCount() { return this.#spec.componentCount; }
+  componentNames() { return this.#spec.componentNames(); }
+  componentEntries() { return this.#spec.componentEntries(); }
+  firstComponent() { return this.#spec.firstComponent(); }
+  getComponent(name) { return this.#spec.getComponent(name); }
+  hasSyncthing() { return this.#spec.hasSyncthing(); }
+  hasActiveStandbySyncthing() { return this.#spec.hasActiveStandbySyncthing(); }
+  allImages() { return this.#spec.allImages(); }
+  getComponentSecrets() { return this.#spec.getComponentSecrets(); }
+  reservableHostDiskGb() { return this.#spec.reservableHostDiskGb(); }
+  resourceTotals() { return this.#spec.resourceTotals(); }
+  featureSummary() { return this.#spec.featureSummary(); }
+  get pricingModel() { return this.#spec.pricingModel; }
+  get viewMechanism() { return this.#spec.viewMechanism; }
+
+  get enterprise() { return this.#spec.enterprise; }
+  get staticip() { return this.#spec.staticip; }
+  // Legacy-only fields, undefined on a v9 spec — exactly what the inner spec
+  // answers, which is the contract: the wrapper is a complete stand-in for
+  // whatever it holds. A decrypted v7/v8 app is the ordinary case here (it is
+  // what an encrypted legacy app decrypts to), and these were the fields that
+  // made it an incomplete one, so converting it meant unwrapping `.spec`.
+  get geolocation() { return this.#spec.geolocation; }
+  get datacenter() { return this.#spec.datacenter; }
+  get expire() { return this.#spec.expire; }
+  get ttl() { return this.#spec.ttl; }
+  get nodes() { return this.#spec.nodes; }
+
+  // v9-only; undefined on v1–v8. Read-only views into the decrypted spec — the
+  // pricing engine reads network/marketplace/telemetry/dependencies, so they
+  // must delegate.
+  get network() { return this.#spec.network; }
+  get marketplace() { return this.#spec.marketplace; }
+  get referral() { return this.#spec.referral; }
+  get telemetry() { return this.#spec.telemetry; }
+  get content() { return this.#spec.content; }
+  get grants() { return this.#spec.grants; }
+  get dependencies() { return this.#spec.dependencies; }
+  linkedAppNames() { return this.#spec.linkedAppNames(); }
+  getDependency(appName) { return this.#spec.getDependency(appName); }
+  dependencyNames() { return this.#spec.dependencyNames(); }
+  dependencyEntries() { return this.#spec.dependencyEntries(); }
+
+  hasSameComponents(otherSpec) { return this.#spec.hasSameComponents(otherSpec); }
+  equalsIgnoring(other, ignorePaths) { return this.#spec.equalsIgnoring(other, ignorePaths); }
+
+  /**
+   * The update that ends this app, private as this one is: the version's own
+   * cancellation, held in an OpenedSpec so it too reaches bytes only sealed.
+   *
+   * @returns {OpenedSpec}
+   */
+  cancellation() {
+    return new OpenedSpec({ spec: this.#spec.cancellation(), sealedSpec: null });
+  }
+
+  /**
+   * This spec sealed for storage: by the sealed spec it was opened from,
+   * keeping that spec's metadata, or for a new private spec by the sealed class
+   * its channel stores it as. A route from the contents to bytes that produces
+   * ciphertext by construction.
+   *
+   * @param {Object} cryptoProvider - the storage crypto provider for the spec's version
+   * @returns {Promise<Object>} a SealedSpecV8 or SealedSpecV9
+   */
+  async seal(cryptoProvider) {
+    if (this.#sealedSpec) {
+      return this.#sealedSpec.reencryptFrom(this.#spec, cryptoProvider, this.#spec.serialize());
+    }
+    const SealedClass = sealedForms.get(this.#spec.viewMechanism);
+    if (!SealedClass) {
+      throw new Error(`OpenedSpec.seal: no sealed form registered for ${this.#spec.viewMechanism}; import @runonflux/flux-spec-backend`);
+    }
+    return SealedClass.fromSpec(this.#spec, cryptoProvider);
+  }
+
+  /**
+   * This spec, as submitted, sealed to a node key the network attested: the
+   * transport seal of a v9 submission. The spec is serialised and sealed in
+   * one step here, so its sparse form never leaves the wrapper in the clear.
+   *
+   * @param {Object} args
+   * @param {import('../transport/TransportCryptoProvider.js').TransportCryptoProvider} args.provider
+   * @param {import('../transport/recipient.js').AttestedTransportKey} args.recipient
+   * @param {Uint8Array} args.aad - buildTransportAad of the message this submission is in
+   * @returns {Promise<import('../transport/TransportEnvelope.js').TransportEnvelope>}
+   */
+  async sealForTransport({ provider, recipient, aad }) {
+    if (this.#spec.viewMechanism !== VIEW_MECHANISM.HPKE_VIEW) {
+      throw new Error(`OpenedSpec.sealForTransport: a version ${this.#spec.version} spec is not submitted through the transport seal`);
+    }
+    const plaintext = new TextEncoder().encode(JSON.stringify(this.#spec.serialize()));
+    return provider.seal({
+      plaintext, aad, recipient, info: TRANSPORT_INFO,
+    });
+  }
+}
+
+brandClass(OpenedSpec, 'OpenedSpec');
+
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/UpdatePolicy.js
 
 
@@ -112155,138 +112917,6 @@ function totalStorage(comp) {
   return componentHostDiskGb(comp);
 }
 
-;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/constants.js
-/**
- * Transport encryption constants.
- *
- * Centralised here so frontend (seal) and backend (open) never drift. Every
- * value is also a canonical string that appears in the on-wire protocol —
- * changing any of these is a wire-level breaking change and must bump a
- * `_vN` suffix.
- */
-
-/**
- * HPKE suite identifier carried in TransportEnvelope.algorithm. Names the
- * primitives only — both transport legs use the same suite:
- *
- *   KEM  = DHKEM(X25519, HKDF-SHA256)  (IANA kem_id  = 0x0020)
- *   KDF  = HKDF-SHA256                 (IANA kdf_id  = 0x0001)
- *   AEAD = AES-256-GCM                 (IANA aead_id = 0x0002)
- *
- * Submission (frontend → node) uses HPKE in EXPORT mode: the suite agrees a
- * shared secret, `export()` derives a 32-byte symmetric key under
- * TRANSPORT_EXPORT_LABEL, and the spec is AES-256-GCM'd locally — so the
- * envelope carries an explicit `nonce`. View (node → frontend) uses HPKE
- * single-shot seal, which manages its own nonce internally (no envelope nonce).
- *
- * If a new suite is introduced, define a separate constant with a new `_v*`
- * suffix; do not overload this one.
- */
-const TRANSPORT_ALGORITHM = 'HPKE-X25519-HKDF-SHA256-AES256GCM';
-
-/**
- * HPKE `info` parameter for the app-submission direction (frontend → node).
- *
- * Acts as a protocol-wide domain separator inside HPKE's KDF schedule, so a
- * ciphertext sealed under this info cannot be opened under another info
- * even with the same recipient keypair.
- */
-const TRANSPORT_INFO = 'FLUX_APP_TRANSPORT_v1';
-
-// consensus: content-locator-aad-ref
-/**
- * The fixed AAD `ref` for a blob-locator-derivation request (frontend → node).
- *
- * The frontend seals the plaintext `contentHash` (the fingerprint the locator
- * scheme hides) toward the node's per-app transport key and POSTs it to derive
- * the blob's locator — the `contentHash` never travels in the clear. This `ref`
- * is the AAD context (via `buildContentTransportAad`) that both sides bind, so a
- * captured locator request can't be opened as a submission part (whose ref is a
- * `sha256:<hex>` blob hash or `manifest:v<n>`) and vice-versa. Frontend (seal)
- * and node (open) MUST use this exact value — that drift-safety is why it lives
- * here, the same reason the manifest's canonical form does.
- */
-const CONTENT_LOCATOR_AAD_REF = 'bloblocator';
-
-/**
- * What a sealed submission is for, bound into its AAD as `type`.
- *
- * A blob sealed for one purpose cannot be opened as another: an image check
- * cannot be replayed as a registration, nor a registration as an update. The
- * register and update values are the message type the owner signs, so the node
- * binds the signed type directly.
- */
-const constants_TRANSPORT_PURPOSE = Object.freeze({
-  REGISTER: 'fluxappregister',
-  UPDATE: 'fluxappupdate',
-  PREFLIGHT: 'fluxapppreflight',
-});
-
-/**
- * HPKE `export()` label for the submission direction (frontend → node).
- *
- * In export mode the sender and the node-side receiver each derive the same
- * 32-byte symmetric key by exporting from their HPKE context under this label;
- * the bulk spec is then AES-256-GCM'd locally on each side. This is DISTINCT
- * from TRANSPORT_INFO above — `info` is the HPKE context domain separator
- * (createSenderContext / OSSL_HPKE setup), while this is the key-derivation
- * label fed to `export()`. They must each match the node-side derivation
- * exactly; a swap silently yields a wrong key and an AEAD auth failure with no
- * other symptom.
- */
-const TRANSPORT_EXPORT_LABEL = 'FLUX_TRANSPORT_v1';
-
-/**
- * HPKE `info` parameter for the spec-view direction (node → frontend).
- *
- * Distinct from TRANSPORT_INFO so a submission-direction ciphertext cannot
- * be replayed as a view-direction response and vice versa.
- */
-const SPEC_VIEW_INFO = 'FLUX_APP_SPEC_VIEW_v1';
-
-/**
- * Domain separator prefix used inside the transport-pubkey attestation
- * message (the thing the benchmark channel signs with the network
- * attestation key).
- *
- * Distinct from the ConfirmedAppEvent attestation format so that a signature
- * valid in one context cannot be replayed in the other — the prefixes
- * give the two messages non-overlapping byte layouts. The same attestation
- * key signs several distinct message types, so each one carries its own
- * prefix.
- */
-const constants_TRANSPORT_ATTEST_DOMAIN = 'FLUX_TRANSPORT_PUBKEY_v1';
-
-/**
- * Recommended freshness window for a transport-pubkey attestation: 24 hours.
- *
- * A recommendation, not a default — `verifyTransportPubkeyAttestation` requires
- * the caller to state a window, so this is something to reach for rather than
- * something anyone gets by saying nothing.
- *
- * Sized against where the check runs. The consumer is a browser, and a browser
- * whose clock is wrong by more than a day cannot complete a TLS handshake in the
- * first place — certificate validity is checked against that same clock — so it
- * could never have reached a node to fetch the attestation. A day is therefore
- * wide enough that no browser able to make the request will trip it, while still
- * meaning a captured attestation is not good indefinitely.
- */
-const TRANSPORT_ATTESTATION_MAX_AGE_MS = (/* unused pure expression or super */ null && (24 * 60 * 60 * 1000));
-
-/**
- * Expected byte lengths for validation. Used by TransportEnvelope and the
- * attestation helpers so malformed inputs fail early rather than inside
- * crypto primitives with opaque errors.
- */
-const constants_X25519_PUBKEY_BYTES = 32;
-const constants_ED25519_SIGNATURE_BYTES = 64;
-const ED25519_PUBKEY_BYTES = 32;
-const AES_GCM_TAG_BYTES = 16;
-// AES-256-GCM nonce length for the export-mode submission leg. Mirrors the
-// node-side aeadCrypto NONCE_BYTES so the envelope `nonce` validates identically
-// on both ends of the channel.
-const AES_GCM_NONCE_BYTES = 12;
-
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/TransportEnvelope.js
 
 
@@ -112349,9 +112979,9 @@ class TransportEnvelope {
     if (!(encapsulatedKey instanceof Uint8Array)) {
       throw new Error('TransportEnvelope: encapsulatedKey must be a Uint8Array');
     }
-    if (encapsulatedKey.length !== constants_X25519_PUBKEY_BYTES) {
+    if (encapsulatedKey.length !== X25519_PUBKEY_BYTES) {
       throw new Error(
-        `TransportEnvelope: encapsulatedKey must be ${constants_X25519_PUBKEY_BYTES} bytes, got ${encapsulatedKey.length}`
+        `TransportEnvelope: encapsulatedKey must be ${X25519_PUBKEY_BYTES} bytes, got ${encapsulatedKey.length}`
       );
     }
     if (nonce !== undefined && nonce !== null) {
@@ -112467,7 +113097,7 @@ function buildTransportAad({ contentHash, timestamp, type }) {
     throw new Error('buildTransportAad: type must be one of TRANSPORT_PURPOSE');
   }
 
-  return utf8ToBytes(canonicalJson({ contentHash, timestamp, type }));
+  return (0,utils/* utf8ToBytes */.AI)(canonicalJson_canonicalJson({ contentHash, timestamp, type }));
 }
 
 /**
@@ -112617,7 +113247,7 @@ function assertKey(publicKey) {
 }
 
 /** @returns {AttestedTransportKey} for verifyTransportPubkeyAttestation alone */
-function recipient_mintAttestedTransportKey(fields) {
+function mintAttestedTransportKey(fields) {
   assertKey(fields.publicKey);
   return new AttestedTransportKey(MINT, fields);
 }
@@ -112708,13 +113338,13 @@ function attestationMessage({ appName, publicKey, fluxID, timestamp }) {
     throw new Error('attestationMessage: timestamp must be a non-negative integer');
   }
 
-  const domainBytes = utf8ToBytes(TRANSPORT_ATTEST_DOMAIN);
-  const appNameBytes = utf8ToBytes(appName);
-  const fluxIDBytes = utf8ToBytes(fluxID);
+  const domainBytes = (0,utils/* utf8ToBytes */.AI)(TRANSPORT_ATTEST_DOMAIN);
+  const appNameBytes = (0,utils/* utf8ToBytes */.AI)(appName);
+  const fluxIDBytes = (0,utils/* utf8ToBytes */.AI)(fluxID);
   const timestampBytes = new Uint8Array(8);
   new DataView(timestampBytes.buffer).setBigUint64(0, BigInt(timestamp), false); // big-endian
 
-  return concatBytes(
+  return (0,utils/* concatBytes */.Id)(
     domainBytes,
     lengthPrefix(appNameBytes.length),
     appNameBytes,
@@ -112734,7 +113364,7 @@ function attestationMessage({ appName, publicKey, fluxID, timestamp }) {
  */
 function attestationDigest(fields) {
   const msg = attestationMessage(fields);
-  return sha256(msg);
+  return (0,sha2/* sha256 */.sc)(msg);
 }
 
 /**
@@ -112957,8 +113587,8 @@ function assertFields({ appName, publicKey, timestamp }) {
   if (typeof appName !== 'string' || appName === '' || appName.includes('|')) {
     throw new Error('viewer key: appName must be a non-empty string without "|"');
   }
-  if (!(publicKey instanceof Uint8Array) || publicKey.length !== constants_X25519_PUBKEY_BYTES) {
-    throw new Error(`viewer key: publicKey must be a ${constants_X25519_PUBKEY_BYTES}-byte Uint8Array`);
+  if (!(publicKey instanceof Uint8Array) || publicKey.length !== X25519_PUBKEY_BYTES) {
+    throw new Error(`viewer key: publicKey must be a ${X25519_PUBKEY_BYTES}-byte Uint8Array`);
   }
   if (!Number.isSafeInteger(timestamp) || timestamp <= 0) {
     throw new Error('viewer key: timestamp must be positive unix seconds');
@@ -113339,6 +113969,9 @@ function btcMagicHash(message) {
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/index.js
+
+
+
 
 
 

@@ -1,14 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
-import { Chain, FluxAppSpecBase, ValidationPurpose } from '@runonflux/flux-spec';
+import { Chain } from '@runonflux/flux-spec';
 import { deserializeSpec } from '@runonflux/flux-spec-backend';
 import {
   MAINNET_ENDPOINTS,
   generateIdentity,
   ownerSignerFromWif,
   paymentSignerFromWif,
-  sealPrivateSpec,
 } from '@runonflux/flux-cloud';
 import type { PublishedSpec, SpecDocument } from '@runonflux/flux-cloud';
 import { run, type Cloud, type Core } from '../src/main.js';
@@ -58,18 +56,16 @@ const published = (over: Record<string, unknown> = {}): PublishedSpec =>
 
 const MAINNET = Chain.named('main');
 
-/** `doc` published private: sealed to a node key, as flux-cloud seals it. */
+/** `doc` as its private app is published: its components and contacts sealed in `enterprise`. */
 async function publishedSealed(doc: SpecDocument): Promise<PublishedSpec> {
-  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const cleartext = FluxAppSpecBase.getVersionClass(doc.version)!.fromSubmission(doc, {
-    purpose: ValidationPurpose.REGISTRATION,
-    chain: MAINNET,
-  });
-  const sealed = await sealPrivateSpec(
-    cleartext,
-    publicKey.export({ type: 'spki', format: 'pem' }).toString(),
-  );
-  return { ...sealed, hash: 'a'.repeat(64), height: HEIGHT };
+  return {
+    ...doc,
+    compose: [],
+    contacts: [],
+    enterprise: Buffer.from('sealed').toString('base64'),
+    hash: 'a'.repeat(64),
+    height: HEIGHT,
+  } as PublishedSpec;
 }
 
 /** The GitHub Actions toolkit, recording what a run reports. */
@@ -202,6 +198,7 @@ test('registers a new app', async () => {
   await run({ core, cloud, read: read(v8App()) });
   assert.equal(outputs.action, 'register');
   assert.equal(calls.execute!.length, 1);
+  assert.deepEqual(calls.execute![0]![4], { maxFlux: 50 }, 'execute holds the price to max-flux');
 });
 
 test('refuses to pay more than max-flux', async () => {

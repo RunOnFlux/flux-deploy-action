@@ -47522,7 +47522,7 @@ function escapeJsonPtr(str) {
 
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2601);
-/* harmony import */ var _runonflux_flux_cloud__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1730);
+/* harmony import */ var _runonflux_flux_cloud__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(4807);
 /* harmony import */ var _main_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(4375);
 
 
@@ -49062,7 +49062,7 @@ module.exports = {
 
 /***/ }),
 
-/***/ 1730:
+/***/ 4807:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 // ESM COMPAT FLAG
@@ -49089,9 +49089,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   currentSession: () => (/* reexport */ currentSession),
   decryptSessionPayload: () => (/* reexport */ decryptSessionPayload),
   draftPayment: () => (/* reexport */ draftPayment),
-  estimateQuote: () => (/* reexport */ estimateQuote),
   estimateSize: () => (/* reexport */ estimateSize),
-  estimateUsd: () => (/* reexport */ estimateUsd),
   execute: () => (/* reexport */ execute),
   explorer: () => (/* reexport */ explorer),
   fetchFluxUsdRate: () => (/* reexport */ fetchFluxUsdRate),
@@ -49109,9 +49107,11 @@ __nccwpck_require__.d(__webpack_exports__, {
   ownerSignerFromWif: () => (/* reexport */ ownerSignerFromWif),
   paymentSignerFromWif: () => (/* reexport */ paymentSignerFromWif),
   plan: () => (/* reexport */ plan),
+  pricesInForce: () => (/* reexport */ pricesInForce),
   pricingContext: () => (/* reexport */ pricingContext),
   publishedSpec: () => (/* reexport */ publishedSpec),
   quoteFromNetwork: () => (/* reexport */ quoteFromNetwork),
+  quoteInForce: () => (/* reexport */ quoteInForce),
   selectInputs: () => (/* reexport */ selectInputs),
   selectNodes: () => (/* reexport */ selectNodes),
   selectSpendable: () => (/* reexport */ selectSpendable),
@@ -49120,7 +49120,6 @@ __nccwpck_require__.d(__webpack_exports__, {
   signMessage: () => (/* reexport */ signMessage),
   toFlux: () => (/* reexport */ toFlux),
   unwrap: () => (/* reexport */ unwrap),
-  usdPerMonth: () => (/* reexport */ usdPerMonth),
   waitForApp: () => (/* reexport */ waitForApp)
 });
 
@@ -60465,7 +60464,7 @@ async function currentSession(owner) {
  * 504. The payload is still JSON text.
  *
  * The /v2 surface takes JSON and answers `{ data, meta }`, or an HTTP error
- * status with `{ error: { code, message, reason? } }` (`postV2`).
+ * status with `{ error: { code, message, reason? } }` (`getV2`, `postV2`).
  */
 class FluxApiError extends Error {
     endpoint;
@@ -60548,7 +60547,14 @@ class FluxClient {
      * and on the error.
      */
     async postV2(pathname, body, options = {}) {
-        const headers = { 'Content-Type': 'application/json' };
+        return this.v2('POST', pathname, body, options);
+    }
+    /** GET `/v2${pathname}` and answer the envelope's `data`; a refusal throws as `postV2`'s does. */
+    async getV2(pathname, options = {}) {
+        return this.v2('GET', pathname, undefined, options);
+    }
+    async v2(method, pathname, body, options) {
+        const headers = method === 'POST' ? { 'Content-Type': 'application/json' } : {};
         if (options.session)
             headers.zelidauth = sessionHeader(options.session);
         Object.assign(headers, options.headers ?? {});
@@ -60556,9 +60562,9 @@ class FluxClient {
         let response;
         try {
             response = await fetch(url, {
-                method: 'POST',
+                method,
                 headers,
-                body: JSON.stringify(body),
+                ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
                 signal: AbortSignal.timeout(options.timeoutMs ?? this.defaultTimeoutMs),
             });
         }
@@ -60978,7 +60984,7 @@ const countUnits = (field) => (inputs) => {
  *   forcesEncryption?: true, requiresArcane?: true,
  * }>>}
  */
-const registry_FEATURE_REGISTRY = Object.freeze([
+const FEATURE_REGISTRY = Object.freeze([
   { key: 'httpLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasHttpLb'), feeTag: 128, feeTagName: 'httpLbFee', featureBit: 8 },
   { key: 'tcpLb', group: 'loadBalancing', feeKind: 'flat', units: flagUnits('hasTcpLb'), feeTag: 129, feeTagName: 'tcpLbFee', featureBit: 9 },
   { key: 'customDomains', group: 'loadBalancing', feeKind: 'perUnit', units: countUnits('customDomainCount'), feeTag: 130, feeTagName: 'customDomainRate', featureBit: 11, requiresAny: ['httpLb', 'tcpLb'] },
@@ -61009,26 +61015,26 @@ const registry_FEATURE_REGISTRY = Object.freeze([
  * Sorted by bit so the projection reads in ascending bit order.
  */
 function buildFeatureBitMap() {
-  const gated = registry_FEATURE_REGISTRY.filter((e) => e.featureBit != null)
+  const gated = FEATURE_REGISTRY.filter((e) => e.featureBit != null)
     .sort((a, b) => a.featureBit - b.featureBit);
   return Object.freeze(Object.fromEntries(gated.map((e) => [e.key, e.featureBit])));
 }
 
 /** child key -> strict parent key. */
 function buildFeatureParentMap() {
-  const withParent = registry_FEATURE_REGISTRY.filter((e) => e.parent != null);
+  const withParent = FEATURE_REGISTRY.filter((e) => e.parent != null);
   return Object.freeze(Object.fromEntries(withParent.map((e) => [e.key, e.parent])));
 }
 
 /** multi-mode key -> host keys (at least one must be granted). */
 function buildFeatureRequiresAnyMap() {
-  const multi = registry_FEATURE_REGISTRY.filter((e) => Array.isArray(e.requiresAny));
+  const multi = FEATURE_REGISTRY.filter((e) => Array.isArray(e.requiresAny));
   return Object.freeze(Object.fromEntries(multi.map((e) => [e.key, Object.freeze([...e.requiresAny])])));
 }
 
 /** keys of the always-on core — ungated features (featureBit == null). */
 function buildUngatedFeatures() {
-  return Object.freeze(registry_FEATURE_REGISTRY.filter((e) => e.featureBit == null).map((e) => e.key));
+  return Object.freeze(FEATURE_REGISTRY.filter((e) => e.featureBit == null).map((e) => e.key));
 }
 
 /**
@@ -61036,7 +61042,7 @@ function buildUngatedFeatures() {
  * tags inside PriceMessage to form the full TAG_BY_NAME.
  */
 function buildFeatureFeeTagMap() {
-  const priced = registry_FEATURE_REGISTRY.filter((e) => e.feeTag != null);
+  const priced = FEATURE_REGISTRY.filter((e) => e.feeTag != null);
   return Object.freeze(Object.fromEntries(priced.map((e) => [e.feeTagName, e.feeTag])));
 }
 
@@ -61046,7 +61052,7 @@ function buildFeatureFeeTagMap() {
  */
 function buildFeatureDetectorMap() {
   return Object.freeze(Object.fromEntries(
-    registry_FEATURE_REGISTRY.map((e) => [e.key, (inputs) => e.units(inputs) > 0]),
+    FEATURE_REGISTRY.map((e) => [e.key, (inputs) => e.units(inputs) > 0]),
   ));
 }
 
@@ -61673,7 +61679,7 @@ function varint_skipField(bytes, offset, wireType, fieldNumber, label) {
  *   feature set (the "became encrypted" free-update loophole).
  * @returns {PricingInputs}
  */
-function extractPricingInputs_extractPricingInputs(spec, options) {
+function extractPricingInputs(spec, options) {
   if (spec == null || typeof spec.resourceTotals !== 'function' || typeof spec.featureSummary !== 'function') {
     throw new TypeError('extractPricingInputs: spec must be a constructed v9 spec; construct a canonical object with FluxAppSpecV9.fromCanonical');
   }
@@ -61799,16 +61805,337 @@ function usedFeaturesFromInputs(inputs) {
  * @returns {Set<string>}
  */
 function extractPricingInputs_usedFeatures(spec, isEncrypted) {
-  return usedFeaturesFromInputs(extractPricingInputs_extractPricingInputs(spec, { isEncrypted }));
+  return usedFeaturesFromInputs(extractPricingInputs(spec, { isEncrypted }));
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/freeUpdatePolicy.js
+
+
+/**
+ * Free-update policy check for v9 specs.
+ *
+ * Given an old and new spec plus a history of recent update events,
+ * decides whether the proposed update qualifies as free (no FLUX
+ * charge to the owner). All conditions must pass for the update to
+ * be free:
+ *
+ *   1. TTL must not increase (extending costs more time on the
+ *      network). Decreasing or keeping TTL the same is free.
+ *   2. Instance count must not change.
+ *   3. Placement (staticIp, dataCenter, geoAllow, geoDeny) must be
+ *      equivalent between old and new.
+ *   4. No metered quantity increases: resource totals, ports, and every
+ *      feature, read off the price breakdowns the caller supplies. Even
+ *      a quantity with a zero fee today counts, so an owner cannot add a
+ *      currently-free thing during a free update and keep it when its fee
+ *      turns on.
+ *   5. Rate limiting: max 5 updates in 24h, 8 in 48h, 10 in 120h.
+ *
+ * Every input is one a sealed spec states in the clear — ttl, instances,
+ * placement, and the resource and feature summaries the breakdowns are built
+ * from — so a sealed update and a readable one are graded by the same rule,
+ * on every node, without the contents.
+ *
+ * Return shape is a rich policy result; networkFreeUpdate
+ * (networkAdjustments.js) reads it for the engine. Keeping the rich shape
+ * here preserves the reason string even on rejection, which is useful for
+ * user-facing error messages.
+ *
+ * @typedef {Object} FreeUpdateCheckResult
+ * @property {boolean} free
+ *   True if all conditions pass and the update qualifies as free.
+ * @property {string} reason
+ *   Human-readable explanation — always present. On success, a
+ *   short "free update" tag; on failure, the first failing rule.
+ * @property {boolean} [refused]
+ *   Present (true) only when every spec rule passed and the rate limit
+ *   alone rejected: the update is free-shaped but its allowance is spent,
+ *   and the consumer must refuse it rather than price it.
+ *
+ * There is deliberately no adjusted-expiry field. A free update buys no time,
+ * so it must not move the app's expiry — but shortening the ttl it carries
+ * would rewrite content its owner signed. The caller keeps the app's existing
+ * term start instead, leaving the signed spec untouched.
+ */
+
+/**
+ * Check whether a v9 spec update qualifies as free.
+ *
+ * @param {Object} opts
+ * @param {Object} opts.oldSpec - currently registered v9 spec, CONSTRUCTED — a
+ *   FluxAppSpecV9, or an OpenedSpec delegating to one. Not a
+ *   serialized document: rule 3 compares Placement objects, and a serialized
+ *   spec has no `placement` at all (it is a defaulted field that materialises
+ *   only on the instance).
+ * @param {Object} opts.newSpec - proposed v9 spec, same shape as oldSpec
+ * @param {Map<string, number>} opts.oldMetered - every quantity the pricer
+ *   meters for the prior spec (meteredQuantities of its price breakdown).
+ *   Supplied by the caller so the encryption flag is honoured — the rule never
+ *   re-derives it from the spec.
+ * @param {Map<string, number>} opts.newMetered - the same for the proposed spec.
+ * @param {Array<{timestamp: number, type: string}>} opts.recentEvents
+ *   The app's events confirmed before the update being checked. The rate
+ *   limit counts the update events among them (`fluxappupdate` or
+ *   `zelappupdate`); registration events do not consume the allowance.
+ *   The update being checked must not be in the list: it would count
+ *   against itself.
+ * @param {number} opts.asOf - the confirming block's time in milliseconds.
+ *   The rate-limit windows end here, so every node asks the same question
+ *   about the same message; a node's own clock would give each node its own
+ *   window, and a node replaying the chain later would see an empty one.
+ * @returns {FreeUpdateCheckResult}
+ */
+function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, recentEvents, asOf }) {
+  if (oldSpec == null || typeof oldSpec !== 'object') {
+    throw new TypeError('checkFreeUpdate: oldSpec must be a canonical v9 spec object');
+  }
+  if (newSpec == null || typeof newSpec !== 'object') {
+    throw new TypeError('checkFreeUpdate: newSpec must be a canonical v9 spec object');
+  }
+  // Rule 0: the version must not change. An update to a new version is a new
+  // kind of spec, priced whole against the unused share of the old term; what
+  // the rules below compare, metered quantities included, exists only between
+  // two specs of one version.
+  if (oldSpec.version !== newSpec.version) {
+    return { free: false, reason: `version changed (${oldSpec.version} to ${newSpec.version})` };
+  }
+
+  if (!(oldMetered instanceof Map) || !(newMetered instanceof Map)) {
+    throw new TypeError('checkFreeUpdate: oldMetered and newMetered must be Maps from meteredQuantities');
+  }
+  if (!Array.isArray(recentEvents)) {
+    throw new TypeError('checkFreeUpdate: recentEvents must be an array');
+  }
+  if (!Number.isFinite(asOf)) {
+    throw new TypeError('checkFreeUpdate: asOf must be a finite number of milliseconds');
+  }
+  // Refused here rather than in rule 3, where the two shapes fail differently
+  // and one of them fails quietly. A serialized spec has no `placement`, so it
+  // throws a bare "cannot read properties of undefined" from the middle of the
+  // rules; a mix of one constructed and one serialized does not throw at all —
+  // Placement.equals answers false for a non-Placement, so the update is
+  // reported as changing its placement and BILLED, for a change nobody made.
+  //
+  // `instanceof` is the right check and not a weak one: brandClass gives
+  // Placement a Symbol.hasInstance that tests a shared symbol, so this holds
+  // across two copies of the package in one tree. It is scoped by major on
+  // purpose — two majors are two wire contracts and must not claim each other's
+  // objects, which is why this does not use the duck-typed recognizer the error
+  // classes carry.
+  if (!(oldSpec.placement instanceof spec_src/* Placement */.W) || !(newSpec.placement instanceof spec_src/* Placement */.W)) {
+    throw new TypeError(
+      'checkFreeUpdate: oldSpec and newSpec must be constructed specs — placement must be a '
+      + 'Placement. A serialized spec has no placement; pass FluxAppSpecV9 or '
+      + 'OpenedSpec instances.',
+    );
+  }
+
+  // Rule 1: the ttl must not increase — a longer subscription is more time on
+  // the network, and time is what an owner pays for.
+  //
+  // This compares two DURATIONS, which is only half the guard: resubmitting an
+  // unchanged spec asks for the same duration while restarting the clock, and
+  // that is an extension too. The other half is the caller's, and it is
+  // structural rather than a rule here — a free update keeps the app's existing
+  // term start, so it cannot move the expiry whatever its ttl says.
+  const oldTtl = typeof oldSpec.ttl === 'number' ? oldSpec.ttl : 0;
+  const newTtl = typeof newSpec.ttl === 'number' ? newSpec.ttl : 0;
+  if (newTtl > oldTtl) {
+    return { free: false, reason: 'TTL increased' };
+  }
+
+  // Rule 2: instances must match.
+  if (newSpec.instances !== oldSpec.instances) {
+    return { free: false, reason: 'instances changed' };
+  }
+
+  // Rule 3: placement must match. Deep comparison on the four
+  if (!oldSpec.placement.equals(newSpec.placement)) {
+    return { free: false, reason: 'placement changed' };
+  }
+
+  // Rule 4: nothing the pricer meters went up. It is asked of the breakdown
+  // the pricer already produced rather than a list written out here.
+  //
+  // Written out, it drifted: standard ports are metered and were never
+  // compared, and the two per-unit features were compared by presence, so one
+  // custom domain becoming fifty added no feature name and read as unchanged.
+  // Reading the breakdown means a quantity added to pricing is covered the day
+  // it is added.
+  //
+  // Rates are not consulted. A quantity charged at zero today is still metered,
+  // and rates are governance data that move without a release — which is what
+  // made standard ports look harmless. And an owner must not be able to add a
+  // currently-free thing during a free update and keep it when its fee turns on.
+  for (const [quantity, newAmount] of newMetered) {
+    const oldAmount = oldMetered.get(quantity) ?? 0;
+    if (newAmount > oldAmount) {
+      return { free: false, reason: `${quantity} increased` };
+    }
+  }
+
+  // Rule 5: rate limiting. A rate rejection is a DISTINGUISHED outcome:
+  // every spec rule above passed, so the update is free-shaped — it buys
+  // nothing — and only the allowance is spent. It carries refused: true so
+  // the consumer REFUSES it rather than pricing it; priced, an unchanged
+  // spec's cost collapses to the floor and the mandatory floor payment
+  // would apply it WITH a term restart the owner never asked for. Money
+  // alone must not convert an update that asks for nothing into a purchase.
+  const rate = checkRateLimit(recentEvents, asOf);
+  if (!rate.ok) {
+    return { free: false, refused: true, reason: rate.reason };
+  }
+
+  // All rules passed. No proration math, because nothing is being charged and
+  // the app keeps the term it already had.
+  return {
+    free: true,
+    reason: 'free update',
+  };
+}
+
+/**
+ * Rate-limit check over recent update events. Returns ok=true if
+ * under all limits. Only counts events with type 'fluxappupdate'
+ * or 'zelappupdate' — registration events do not consume the
+ * update budget.
+ *
+ * Limits:
+ *   - Max 5 updates in the last 24 hours
+ *   - Max 8 updates in the last 48 hours
+ *   - Max 10 updates in the last 120 hours (5 days)
+ */
+function checkRateLimit(recentEvents, asOf) {
+  // Only what the chain had accepted by the confirming block counts. An event
+  // stamped after it is outside every window, so a node that re-reads the
+  // chain with later messages already stored answers as it did the first time.
+  const updates = recentEvents.filter(
+    (e) => e && (e.type === 'fluxappupdate' || e.type === 'zelappupdate') && e.timestamp <= asOf,
+  );
+
+  const MS_PER_HOUR = 3600000;
+
+  const in24h = updates.filter((e) => e.timestamp > asOf - 24 * MS_PER_HOUR).length;
+  if (in24h >= 5) {
+    return { ok: false, reason: `rate limit: ${in24h} updates in 24h (max 5)` };
+  }
+
+  const in48h = updates.filter((e) => e.timestamp > asOf - 48 * MS_PER_HOUR).length;
+  if (in48h >= 8) {
+    return { ok: false, reason: `rate limit: ${in48h} updates in 48h (max 8)` };
+  }
+
+  const in120h = updates.filter((e) => e.timestamp > asOf - 120 * MS_PER_HOUR).length;
+  if (in120h >= 10) {
+    return { ok: false, reason: `rate limit: ${in120h} updates in 120h (max 10)` };
+  }
+
+  return { ok: true };
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/networkAdjustments.js
+
+
+/**
+ * The network's price adjustments: what the price-modifier values in force at
+ * a moment (PriceModifierHistory.resolveAt) say about a v9 spec's price. The
+ * values are on chain (PriceModifierMessage, 0x04); the rules that read them
+ * are here, and are consensus: every node prices a message with them. A field
+ * a message has not set adjusts nothing.
+ */
+
+/**
+ * The instance-count surcharge, on the resources only: feature fees are flat
+ * per spec and do not scale with instances. The highest tier the count reaches
+ * applies.
+ *
+ * @param {Object} spec - a constructed v9 spec
+ * @param {Object<string, number>} modifiers - the price-modifier values in force
+ * @returns {import('./AdjustmentEntry.js').AdjustmentEntry[]}
+ */
+function networkSurcharges(spec, modifiers) {
+  const instances = typeof spec.instances === 'number' ? spec.instances : 1;
+  // consensus: network-instance-tier-highest
+  for (const tier of [3, 2, 1]) {
+    const breakpoint = modifiers[`instanceTier${tier}Breakpoint`];
+    // consensus: network-instance-tier-reached
+    if (breakpoint && instances >= breakpoint) {
+      return [{
+        name: `instance-tier-${tier}`,
+        type: 'basisPoints',
+        value: modifiers[`instanceTier${tier}SurchargeBp`],
+        // consensus: network-instance-surcharge-on-resources
+        target: 'commodity',
+        reason: `${instances} instances reach instance tier ${tier} (${breakpoint}+)`,
+      }];
+    }
+  }
+  return [];
+}
+
+// consensus: network-duration-bucket-longest
+/** The duration buckets, longest first, by the term length each names. */
+const DURATION_BUCKETS = [[3, 'duration-365d'], [2, 'duration-180d'], [1, 'duration-90d']];
+
+/**
+ * The duration discount, on the whole price: the longest bucket the term
+ * reaches applies.
+ *
+ * @param {number} duration - the term in seconds
+ * @param {Object<string, number>} modifiers - the price-modifier values in force
+ * @returns {import('./AdjustmentEntry.js').AdjustmentEntry[]}
+ */
+function networkDiscounts(duration, modifiers) {
+  for (const [bucket, name] of DURATION_BUCKETS) {
+    const minSeconds = modifiers[`durationBucket${bucket}MinSeconds`];
+    // consensus: network-duration-bucket-reached
+    if (minSeconds && duration >= minSeconds) {
+      return [{
+        name,
+        type: 'basisPoints',
+        value: modifiers[`durationBucket${bucket}DiscountBp`],
+        target: 'total',
+        reason: `a term of ${duration}s reaches duration bucket ${bucket} (${minSeconds}s+)`,
+      }];
+    }
+  }
+  return [];
+}
+
+/**
+ * Whether an update is free, refused, or neither (null): checkFreeUpdate's
+ * verdict on the update's metered quantities and the owner's recent updates.
+ * A plain rejection is null, so the update is priced; a refusal (every spec
+ * rule passed, the allowance spent) travels, so the update is not priced at
+ * all.
+ *
+ * @param {Object} oldSpec
+ * @param {Object} newSpec
+ * @param {{oldMetered: Map<string, number>, newMetered: Map<string, number>,
+ *   recentEvents?: Object[], asOf: number}} ctx
+ * @returns {import('./freeUpdatePolicy.js').FreeUpdateCheckResult | null}
+ */
+function networkFreeUpdate(oldSpec, newSpec, ctx) {
+  const result = checkFreeUpdate({
+    oldSpec,
+    newSpec,
+    oldMetered: ctx.oldMetered,
+    newMetered: ctx.newMetered,
+    recentEvents: ctx.recentEvents || [],
+    asOf: ctx.asOf,
+  });
+  // consensus: network-free-update-collapse
+  return (result.free || result.refused) ? result : null;
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/AdjustmentEntry.js
 /**
  * Unified adjustment entry shape for surcharges and discounts.
  *
- * Both the Surcharger and Discounter return arrays of AdjustmentEntry
- * values. The PricingEngine applies surcharges first (additive to
- * gross), then discounts (subtractive from the surcharged total).
+ * The network's surcharges and discounts (networkAdjustments.js) are
+ * arrays of AdjustmentEntry values. The PricingEngine applies surcharges
+ * first (additive to gross), then discounts (subtractive from the
+ * surcharged total).
  *
  * Three entry types cover all practical pricing adjustments:
  *
@@ -61924,7 +62251,7 @@ function computeAdjustmentAmount(entry, subtotal) {
  * @param {'add' | 'subtract'} direction
  * @returns {{ c: number, f: number }}
  */
-function AdjustmentEntry_applyEntry(c, f, entry, direction) {
+function applyEntry(c, f, entry, direction) {
   validateAdjustmentEntry(entry, direction === 'add' ? 'surcharge' : 'discount');
   const sign = direction === 'add' ? 1 : -1;
   const amount = sign * computeAdjustmentAmount(entry, resolveSubtotal(entry.target, c, f));
@@ -61953,11 +62280,11 @@ function AdjustmentEntry_applyEntry(c, f, entry, direction) {
  * @param {'add' | 'subtract'} direction
  * @returns {number} the adjusted total
  */
-function AdjustmentEntry_applyAdjustments(commoditySubtotal, featureSubtotal, entries, direction) {
+function applyAdjustments(commoditySubtotal, featureSubtotal, entries, direction) {
   let c = commoditySubtotal;
   let f = featureSubtotal;
   for (const entry of entries) {
-    const next = AdjustmentEntry_applyEntry(c, f, entry, direction);
+    const next = applyEntry(c, f, entry, direction);
     c = next.c;
     f = next.f;
   }
@@ -61968,6 +62295,55 @@ function resolveSubtotal(target, commodity, features) {
   if (target === 'commodity') return commodity;
   if (target === 'features') return features;
   return commodity + features;
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/charmPrice.js
+/**
+ * The prices a customer paying in dollars is quoted.
+ *
+ * None of this is consensus. A node checks only the FLUX paid on chain; a
+ * dollar price is what the fiat rail charges, and the rail pays the network
+ * price in FLUX. So a dollar price may end where a customer expects a price to
+ * end without moving what any node accepts.
+ */
+
+/**
+ * Round a USD price up to the next price ending in .49 or .99
+ * (1.12 → 1.49, 1.50 → 1.99, 16.00 → 16.49). A price already ending in .49 or
+ * .99 is kept, and nothing to pay stays nothing.
+ *
+ * Whole cents first, so float noise (2.49 × 100 = 249.00000000000003) cannot
+ * push a price that already ends in .49 up to .99.
+ *
+ * @param {number|string} usd - a non-negative price in dollars
+ * @returns {string} the rounded price, two decimals
+ */
+function roundUpToCharmPrice(usd) {
+  const value = Number(usd);
+  if (!Number.isFinite(value) || value < 0) {
+    throw new TypeError(`roundUpToCharmPrice: price must be a non-negative number, got ${usd}`);
+  }
+  const cents = Math.round(value * 100);
+  if (cents === 0) return '0.00';
+  const dollars = Math.floor(cents / 100);
+  const charmCents = cents % 100 <= 49 ? 49 : 99;
+  return ((dollars * 100 + charmCents) / 100).toFixed(2);
+}
+
+/**
+ * What a v9 app costs a customer paying in dollars: the network price with the
+ * on-chain fiat markup, rounded up to .49/.99. The FLUX price is the network
+ * price and is not derived from this.
+ *
+ * @param {number} networkUsd - the network price in dollars
+ * @param {number} fiatMarkupBp - PriceModifierMessage `fiatMarkupBp` in force
+ * @returns {number}
+ */
+function fiatPrice(networkUsd, fiatMarkupBp) {
+  if (!Number.isInteger(fiatMarkupBp) || fiatMarkupBp < 0) {
+    throw new TypeError(`fiatPrice: fiatMarkupBp must be a non-negative integer, got ${fiatMarkupBp}`);
+  }
+  return Number(roundUpToCharmPrice(Number(networkUsd) * (1 + fiatMarkupBp / 10_000)));
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/chain/RateMessage.js
@@ -62180,7 +62556,7 @@ function convertUsdCentsToSats(usdCents, fluxUsdPriceE4) {
  * @param {number} fluxUsdPriceE4 - FLUX/USD × 10^4
  * @returns {number} integer satoshis
  */
-function RateMessage_convertMicrodollarsToSats(microdollars, fluxUsdPriceE4) {
+function convertMicrodollarsToSats(microdollars, fluxUsdPriceE4) {
   if (!Number.isFinite(microdollars) || microdollars < 0) {
     throw new TypeError(
       `convertMicrodollarsToSats: microdollars must be a non-negative finite number, got ${microdollars}`,
@@ -62205,7 +62581,7 @@ function RateMessage_convertMicrodollarsToSats(microdollars, fluxUsdPriceE4) {
  * @param {number} fluxUsdPriceE4 - FLUX/USD × 10^4
  * @returns {number} integer microdollars
  */
-function RateMessage_convertSatsToMicrodollars(sats, fluxUsdPriceE4) {
+function convertSatsToMicrodollars(sats, fluxUsdPriceE4) {
   if (!Number.isInteger(sats) || sats < 0) {
     throw new TypeError(`convertSatsToMicrodollars: sats must be a non-negative integer, got ${sats}`);
   }
@@ -62224,6 +62600,37 @@ function RateMessage_convertSatsToMicrodollars(sats, fluxUsdPriceE4) {
 
 
 
+
+/**
+ * @typedef {Object} FreeUpdateResult
+ * @property {boolean} free - true on a free update; false on a refused one
+ * @property {boolean} [refused] - the update is free-shaped but its allowance is spent
+ * @property {string} reason - human-readable explanation
+ */
+
+/**
+ * @typedef {Object} PricesInForce
+ * @property {Object<string, number>} prices - the price message's values in
+ *   force: commodity rates and feature fees
+ * @property {number | null} fluxUsdPriceE4 - the FLUX/USD rate in force, or null
+ * @property {Object<string, number>} modifiers - the price-modifier values in force
+ */
+
+/**
+ * @typedef {Object} PricingContext
+ * @property {number} height - the height the price is computed at
+ * @property {number} duration - the term in seconds (a v9 spec's ttl)
+ * @property {number} [asOf] - the confirming block's time in ms; the free-update
+ *   rate-limit windows end here, never at the reading node's clock
+ * @property {boolean} isEncrypted - whether the spec was submitted encrypted,
+ *   a fact the decrypted shape cannot show; drives the encryptedSpec fee
+ * @property {Map<string, number>} [oldMetered] - update only: every quantity the
+ *   pricer meters for the prior spec (meteredQuantities of its breakdown)
+ * @property {Object[]} [recentEvents] - update only: the app's recent applied
+ *   updates, which the free-update rate limit counts
+ * @property {boolean} [extend] - update only: the event's signed `extend` flag;
+ *   a renewal is never free
+ */
 
 /**
  * Fallback time basis when a resolved PriceMessage omits standardPeriodSeconds
@@ -62248,13 +62655,14 @@ const MIN_STANDARD_PERIOD_SECONDS = 1;
 /**
  * v9 pricing engine.
  *
- * Given a constructed spec, on-chain commodity rates and feature fees,
- * and an optional Discounter, produces a structured PriceBreakdown
- * with:
+ * Given a constructed spec, and the on-chain commodity rates, feature fees,
+ * FLUX/USD rate and price modifiers in force, produces a structured
+ * PriceBreakdown with:
  *
  *   - commodity subtotals (cpu, memory, storage, ports, staticIp)
  *   - feature subtotals (load balancing, placement, lifecycle, security)
- *   - applied discounts
+ *   - applied surcharges and discounts, the network's rules
+ *     (networkAdjustments.js) over the modifiers
  *   - gross and final totals in satoshis
  *
  * The engine is a pure function of its inputs. It reads nothing from
@@ -62283,12 +62691,63 @@ class PricingEngine {
   #rates;
   /** @type {Object<string, number>} */
   #fees;
-  /** @type {import('./Surcharger.js').NoOpSurcharger} */
-  #surcharger;
-  /** @type {import('./Discounter.js').NoOpDiscounter} */
-  #discounter;
+  /** @type {Object<string, number>} */
+  #modifiers;
   /** @type {number | null} */
   #fluxUsdPriceE4;
+
+  /**
+   * The prices in force at a price moment, which the network's engine is
+   * built from: the rates and fees, the FLUX/USD rate and the price modifiers
+   * in force there, each resolved from its chain history. A history that is
+   * null contributes nothing: no rates, no FLUX/USD rate, no adjustments.
+   * Plain data, so a node can serve it and a client rebuild the same engine
+   * with `from`.
+   *
+   * @param {Object} histories
+   * @param {?{resolveAt: function(Object): Object}} histories.prices - PriceMessageHistory
+   * @param {?{resolveAt: function(Object): ?Object}} histories.rates - RateMessageHistory
+   * @param {?{resolveAt: function(Object): Object}} histories.modifiers - PriceModifierHistory
+   * @param {{time: number, height: number}} at - the price moment (see chain/priceMoment.js)
+   * @returns {PricesInForce}
+   */
+  static inForceAt({ prices, rates, modifiers }, at) {
+    const rate = rates ? rates.resolveAt(at) : null;
+    return {
+      prices: prices ? prices.resolveAt(at) : {},
+      fluxUsdPriceE4: rate?.fluxUsdPriceE4 ?? null,
+      // consensus: prices-in-force-modifiers
+      modifiers: modifiers ? modifiers.resolveAt(at) : {},
+    };
+  }
+
+  /**
+   * The engine built from the prices in force (`inForceAt`): the price
+   * message's values are both the commodity rates and the feature fees.
+   *
+   * @param {PricesInForce} inForce
+   * @returns {PricingEngine}
+   */
+  static from({ prices, fluxUsdPriceE4, modifiers }) {
+    return new PricingEngine({
+      commodityRates: prices,
+      // consensus: prices-in-force-feature-fees
+      featureFees: prices,
+      fluxUsdPriceE4,
+      modifiers,
+    });
+  }
+
+  /**
+   * The network's engine at a price moment: `from(inForceAt(histories, at))`.
+   *
+   * @param {Object} histories - as `inForceAt`
+   * @param {{time: number, height: number}} at - the price moment (see chain/priceMoment.js)
+   * @returns {PricingEngine}
+   */
+  static at(histories, at) {
+    return PricingEngine.from(PricingEngine.inForceAt(histories, at));
+  }
 
   /**
    * @param {Object} opts
@@ -62300,9 +62759,10 @@ class PricingEngine {
    *   Map of feature-fee field name → USD microdollar fee. Same
    *   sourcing as commodityRates (both come from the same resolveAt
    *   call). Separated here for clarity in the engine's math.
-   * @param {import('./Discounter.js').NoOpDiscounter} [opts.discounter]
-   *   Optional discounter for layered commercial policy. Defaults
-   *   to NoOpDiscounter (no discounts, no free updates).
+   * @param {Object<string, number>} opts.modifiers
+   *   The price-modifier values in force (PriceModifierHistory.resolveAt):
+   *   the network's surcharges, discounts, update discount and fiat markup
+   *   are read from them. `{}` applies none.
    * @param {number | null} [opts.fluxUsdPriceE4]
    *   Current FLUX/USD rate in E4-scaled form (price × 10000), resolved
    *   from RateMessageHistory.resolveAt(at).fluxUsdPriceE4. Required
@@ -62313,8 +62773,7 @@ class PricingEngine {
   constructor({
     commodityRates,
     featureFees,
-    surcharger,
-    discounter,
+    modifiers,
     fluxUsdPriceE4,
   } = {}) {
     if (commodityRates == null || typeof commodityRates !== 'object') {
@@ -62322,6 +62781,9 @@ class PricingEngine {
     }
     if (featureFees == null || typeof featureFees !== 'object') {
       throw new TypeError('PricingEngine: featureFees must be an object');
+    }
+    if (modifiers == null || typeof modifiers !== 'object') {
+      throw new TypeError('PricingEngine: modifiers must be an object — the price-modifier values in force, {} for none');
     }
     if (
       fluxUsdPriceE4 != null
@@ -62333,16 +62795,28 @@ class PricingEngine {
     }
     this.#rates = commodityRates;
     this.#fees = featureFees;
-    this.#surcharger = surcharger ?? new NoOpSurcharger();
-    this.#discounter = discounter ?? new NoOpDiscounter();
+    this.#modifiers = modifiers;
     this.#fluxUsdPriceE4 = fluxUsdPriceE4 ?? null;
+  }
+
+  /**
+   * What a fee costs a customer paying in dollars: its FLUX at the FLUX/USD
+   * rate, with the fiat markup in force, rounded up to .49/.99 (charmPrice.js).
+   * Null with no FLUX/USD rate. Display only: a node checks the FLUX paid.
+   *
+   * @param {number|bigint} feeSats
+   * @returns {number|null}
+   */
+  fiatPriceOf(feeSats) {
+    if (!this.#fluxUsdPriceE4) return null;
+    return fiatPrice((Number(feeSats) / 1e8) * (this.#fluxUsdPriceE4 / 10000), this.#modifiers.fiatMarkupBp || 0);
   }
 
   /**
    * Price a single spec at a given context (height, duration, fluxid).
    *
    * @param {Object} spec - a constructed v9 spec
-   * @param {import('./Discounter.js').PricingContext} ctx
+   * @param {PricingContext} ctx
    * @returns {Promise<PriceBreakdown>}
    */
   async price(spec, ctx) {
@@ -62393,10 +62867,8 @@ class PricingEngine {
     // consensus: feature-subtotal-in-gross
     const scaledGross = scaledCommodity + scaledFeatures;
 
-    const partial = { commodity, features, inputs };
-
-    const surcharges = await this.#surcharger.surcharges(spec, partial, ctx);
-    const discounts = await this.#discounter.discounts(spec, partial, ctx);
+    const surcharges = networkSurcharges(spec, this.#modifiers);
+    const discounts = networkDiscounts(duration, this.#modifiers);
 
     // Adjustments (incl. the 0x04 duration-bucket discount) apply to the SCALED
     // base, so a long commitment scales the base up, then takes its % off.
@@ -62464,14 +62936,14 @@ class PricingEngine {
    * after the credit) is not expressible in the flat/percent AdjustmentEntry
    * model, so synthetic entries would mislead anyone re-applying them.
    *
-   * Returns the FreeUpdateResult as-is when the discounter declares the update
-   * free, and a free cancellation result when ttl=0. Two updates are never
-   * free, because each buys a new term: a renewal (`extend`), and an update to
+   * Returns the FreeUpdateResult as-is when the network's free-update rule
+   * (networkAdjustments.js) rules the update free or refuses it, and a free
+   * cancellation result when ttl=0. Two updates are never free, because each buys a new term: a renewal (`extend`), and an update to
    * an app whose term has ended (remainingSeconds 0).
    *
    * @param {Object} oldSpec
    * @param {Object} newSpec
-   * @param {import('./Discounter.js').PricingContext} ctx
+   * @param {PricingContext} ctx
    *   In addition to the price() ctx, an update reads:
    *     oldScaledPriceMicrodollars - a v9 old spec priced at prevHeight rates,
    *       scaled to its own ttl (pre-minPrice-floor microdollars); or
@@ -62480,14 +62952,13 @@ class PricingEngine {
    *       at this engine's FLUX/USD rate
    *     remainingSeconds - unused seconds left on the prior term (spec.remainingSeconds)
    *     oldTtl - the prior term's length in seconds (spec.termSeconds)
-   *     updateDiscountBp - resolved from 0x04 at the current height (default 0)
    *     extend - the event's signed `extend` flag: the owner renews, buying a
    *       new term from this update's block
    *     oldMetered - Map of every quantity the pricer meters for the prior spec
    *       (meteredQuantities of the old breakdown the caller already prices). The
    *       new spec's map is derived here from its own breakdown; the free-update
    *       rule compares them.
-   * @returns {Promise<import('./Discounter.js').FreeUpdateResult | PriceBreakdown>}
+   * @returns {Promise<FreeUpdateResult | PriceBreakdown>}
    */
   async priceUpdate(oldSpec, newSpec, ctx) {
     // Price the new spec up front so the free-update check reads the quantities
@@ -62506,7 +62977,7 @@ class PricingEngine {
     }
     const termEnded = wholeSecondsOrZero(ctx.remainingSeconds, 'remainingSeconds') === 0;
     const buysTerm = termEnded || ctx.extend === true;
-    const free = buysTerm ? null : await this.#discounter.checkFreeUpdate(oldSpec, newSpec, {
+    const free = buysTerm ? null : networkFreeUpdate(oldSpec, newSpec, {
       ...ctx,
       newMetered: meteredQuantities(newBreakdown),
     });
@@ -62541,7 +63012,7 @@ class PricingEngine {
       : nonNegativeNumberOrZero(ctx.oldScaledPriceMicrodollars, 'oldScaledPriceMicrodollars');
     const remainingSeconds = wholeSecondsOrZero(ctx.remainingSeconds, 'remainingSeconds');
     const oldTtl = wholeSecondsOrZero(ctx.oldTtl, 'oldTtl');
-    const updateDiscountBp = resolveUpdateDiscountBp(ctx);
+    const updateDiscountBp = resolveUpdateDiscountBp(ctx, this.#modifiers);
 
     // Credit = unused fraction of the old subscription, at the old rates.
     // BigInt: oldScaled x remainingSeconds can exceed 2^53.
@@ -62593,7 +63064,7 @@ class PricingEngine {
    * @param {FeatureBreakdown} features
    * @param {number} gross - per-period gross (unscaled), for audit
    * @param {number} standardPeriodSeconds
-   * @param {import('./Discounter.js').PricingContext} ctx
+   * @param {PricingContext} ctx
    * @returns {PriceBreakdown}
    */
   #zeroBreakdown(commodity, features, gross, standardPeriodSeconds, ctx) {
@@ -62925,18 +63396,24 @@ function wholeSecondsOrZero(value, name) {
 }
 
 /**
- * Resolve the update discount (basis points) from the pricing context,
- * defaulting to 0 (no discount) when absent. Must be an integer in 0-10000.
+ * The update discount (basis points) in force: modifiers.updateDiscountBp,
+ * 0 when no message has set it. Must be an integer in 0-10000. A caller that
+ * passes it in ctx is refused: the value is the network's, not the caller's.
  *
- * @param {import('./Discounter.js').PricingContext} ctx
+ * @param {PricingContext} ctx
+ * @param {Object<string, number>} modifiers - the price-modifier values in force
  * @returns {number} basis points (1000 = 10%)
  */
-function resolveUpdateDiscountBp(ctx) {
-  const bp = ctx.updateDiscountBp;
+function resolveUpdateDiscountBp(ctx, modifiers) {
+  if (ctx.updateDiscountBp !== undefined) {
+    throw new TypeError('PricingEngine: the update discount is a price modifier, read from modifiers.updateDiscountBp, not ctx');
+  }
+  // consensus: update-discount-from-modifiers
+  const bp = modifiers.updateDiscountBp;
   if (bp == null) return 0;
   if (!Number.isInteger(bp) || bp < 0 || bp > 10000) {
     throw new TypeError(
-      `PricingEngine: ctx.updateDiscountBp must be an integer in 0-10000, got ${bp}`,
+      `PricingEngine: modifiers.updateDiscountBp must be an integer in 0-10000, got ${bp}`,
     );
   }
   return bp;
@@ -63477,8 +63954,8 @@ function byteLength(fields) {
  * uses a separate tag space and dispatch byte (0x04) so modifier
  * updates don't share a tag namespace with commodity/feature pricing.
  *
- * Modifier *rules* live in code (FluxosSurcharger, FluxosDiscounter),
- * consensus-relevant, require coordinated FluxOS releases to change.
+ * Modifier *rules* live in code (pricing/networkAdjustments.js),
+ * consensus-relevant, require a coordinated release to change.
  * Modifier *parameters* (the numbers the rules consume) live here and
  * can be changed via a single OP_RETURN without a code release.
  *
@@ -63502,6 +63979,12 @@ function byteLength(fields) {
  *
  * Clear directional boundary at tag 16: discounts below, surcharges
  * above. Both use paired threshold+value tags, same pattern.
+ *
+ * The duration buckets and the instance tiers are each a table
+ * (MODIFIER_TABLES): a message that sets any field of a table sets all of
+ * it, with every threshold at least 1 and the thresholds strictly
+ * ascending. Resolution keeps the newest value of each field, so the table
+ * in force is always one message's whole, valid table.
  *
  * Tag numbers are permanent once any message carrying them is
  * published. This file's TAG_BY_NAME table may grow; entries may not
@@ -63589,6 +64072,58 @@ const FIELD_MAX_VALUE = Object.freeze({
 });
 
 /**
+ * The tables a message sets whole: each row is a threshold and the value
+ * that applies from it, in ascending threshold order.
+ */
+const MODIFIER_TABLES = Object.freeze({
+  durationBuckets: Object.freeze([1, 2, 3].map((n) => Object.freeze({
+    threshold: `durationBucket${n}MinSeconds`, value: `durationBucket${n}DiscountBp`,
+  }))),
+  instanceTiers: Object.freeze([1, 2, 3].map((n) => Object.freeze({
+    threshold: `instanceTier${n}Breakpoint`, value: `instanceTier${n}SurchargeBp`,
+  }))),
+});
+
+/**
+ * Reject a field set that sets part of a table, or a table whose thresholds
+ * are not each at least 1 and strictly ascending.
+ *
+ * @param {Object<string, number>} fields
+ * @throws {ValidationError} MISSING_FIELD or OUT_OF_RANGE
+ */
+function validateTables(fields) {
+  for (const [table, rows] of Object.entries(MODIFIER_TABLES)) {
+    const names = rows.flatMap((row) => [row.threshold, row.value]);
+    const missing = names.filter((name) => !(name in fields));
+    if (missing.length === names.length) continue;
+    // consensus: modifier-table-whole
+    if (missing.length > 0) {
+      throw new spec_src/* ValidationError */.yI4(missing.map((name) => ({
+        path: ['fields', name],
+        code: spec_src/* CODES */.Lpk.MISSING_FIELD,
+        message: `PriceModifierMessage: ${table} is set whole; ${name} is missing`,
+        meta: { table },
+      })));
+    }
+    let minimum = 1;
+    for (const { threshold } of rows) {
+      // consensus: modifier-table-thresholds
+      if (fields[threshold] < minimum) {
+        throw new spec_src/* ValidationError */.yI4([{
+          path: ['fields', threshold],
+          code: spec_src/* CODES */.Lpk.OUT_OF_RANGE,
+          message: `PriceModifierMessage: ${threshold} ${fields[threshold]} is below ${minimum}; ${table} thresholds are at least 1 and strictly ascending`,
+          meta: { minimum, actual: fields[threshold], table },
+          value: fields[threshold],
+        }]);
+      }
+      // consensus: modifier-table-ascending
+      minimum = fields[threshold] + 1;
+    }
+  }
+}
+
+/**
  * Reject a field set carrying an out-of-range value. Shared by encode and parse
  * so the same bound is enforced when publishing and when ingesting. Only checks
  * the upper bound for the bounded fields present; non-negativity and integer-ness
@@ -63602,7 +64137,8 @@ const FIELD_MAX_VALUE = Object.freeze({
  * of bounds", which is what ValidationError means.
  *
  * @param {Object<string, number>} fields
- * @throws {ValidationError} OUT_OF_RANGE if any bounded field exceeds its maximum
+ * @throws {ValidationError} OUT_OF_RANGE if any bounded field exceeds its
+ *   maximum; MISSING_FIELD or OUT_OF_RANGE on a table set in part or out of order
  */
 function validateFields(fields) {
   for (const [name, max] of Object.entries(FIELD_MAX_VALUE)) {
@@ -63616,6 +64152,7 @@ function validateFields(fields) {
       }]);
     }
   }
+  validateTables(fields);
 }
 
 const PriceModifierMessage_WIRE_TYPE_VARINT = 0;
@@ -63679,7 +64216,7 @@ function PriceModifierMessage_splitTag(tagVarint, offset) {
  * @returns {ParsedPriceModifierMessage}
  * @throws {TypeError} if `bytes` is not a Uint8Array (a programmer error)
  * @throws {ValidationError} VERSION_MISMATCH, PAYLOAD_LENGTH_MISMATCH,
- *         MALFORMED_ENCODING or OUT_OF_RANGE on a rejected message
+ *         MALFORMED_ENCODING, MISSING_FIELD or OUT_OF_RANGE on a rejected message
  */
 function PriceModifierMessage_parse(bytes) {
   if (!(bytes instanceof Uint8Array)) {
@@ -66140,55 +66677,6 @@ class FeatureEntitlements {
   }
 }
 
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/charmPrice.js
-/**
- * The prices a customer paying in dollars is quoted.
- *
- * None of this is consensus. A node checks only the FLUX paid on chain; a
- * dollar price is what the fiat rail charges, and the rail pays the network
- * price in FLUX. So a dollar price may end where a customer expects a price to
- * end without moving what any node accepts.
- */
-
-/**
- * Round a USD price up to the next price ending in .49 or .99
- * (1.12 → 1.49, 1.50 → 1.99, 16.00 → 16.49). A price already ending in .49 or
- * .99 is kept, and nothing to pay stays nothing.
- *
- * Whole cents first, so float noise (2.49 × 100 = 249.00000000000003) cannot
- * push a price that already ends in .49 up to .99.
- *
- * @param {number|string} usd - a non-negative price in dollars
- * @returns {string} the rounded price, two decimals
- */
-function roundUpToCharmPrice(usd) {
-  const value = Number(usd);
-  if (!Number.isFinite(value) || value < 0) {
-    throw new TypeError(`roundUpToCharmPrice: price must be a non-negative number, got ${usd}`);
-  }
-  const cents = Math.round(value * 100);
-  if (cents === 0) return '0.00';
-  const dollars = Math.floor(cents / 100);
-  const charmCents = cents % 100 <= 49 ? 49 : 99;
-  return ((dollars * 100 + charmCents) / 100).toFixed(2);
-}
-
-/**
- * What a v9 app costs a customer paying in dollars: the network price with the
- * on-chain fiat markup, rounded up to .49/.99. The FLUX price is the network
- * price and is not derived from this.
- *
- * @param {number} networkUsd - the network price in dollars
- * @param {number} fiatMarkupBp - PriceModifierMessage `fiatMarkupBp` in force
- * @returns {number}
- */
-function fiatPrice(networkUsd, fiatMarkupBp) {
-  if (!Number.isInteger(fiatMarkupBp) || fiatMarkupBp < 0) {
-    throw new TypeError(`fiatPrice: fiatMarkupBp must be a non-negative integer, got ${fiatMarkupBp}`);
-  }
-  return Number(roundUpToCharmPrice(Number(networkUsd) * (1 + fiatMarkupBp / 10_000)));
-}
-
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/LegacyPricingEngine.js
 /**
  * Pricing for v1-v8 specifications.
@@ -66763,233 +67251,6 @@ class LegacyPricingEngine {
   }
 }
 
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/pricing/freeUpdatePolicy.js
-
-
-/**
- * Free-update policy check for v9 specs.
- *
- * Given an old and new spec plus a history of recent update events,
- * decides whether the proposed update qualifies as free (no FLUX
- * charge to the owner). All conditions must pass for the update to
- * be free:
- *
- *   1. TTL must not increase (extending costs more time on the
- *      network). Decreasing or keeping TTL the same is free.
- *   2. Instance count must not change.
- *   3. Placement (staticIp, dataCenter, geoAllow, geoDeny) must be
- *      equivalent between old and new.
- *   4. No metered quantity increases: resource totals, ports, and every
- *      feature, read off the price breakdowns the caller supplies. Even
- *      a quantity with a zero fee today counts, so an owner cannot add a
- *      currently-free thing during a free update and keep it when its fee
- *      turns on.
- *   5. Rate limiting: max 5 updates in 24h, 8 in 48h, 10 in 120h.
- *
- * Every input is one a sealed spec states in the clear — ttl, instances,
- * placement, and the resource and feature summaries the breakdowns are built
- * from — so a sealed update and a readable one are graded by the same rule,
- * on every node, without the contents.
- *
- * Return shape is a rich policy result, not the Discounter-interface
- * FreeUpdateResult. A Discounter implementation that wants to plug
- * this helper into its checkFreeUpdate method wraps the result: on
- * free=true return the result as-is; on free=false return null.
- * Keeping the rich shape here preserves the reason string even on
- * rejection, which is useful for user-facing error messages.
- *
- * @typedef {Object} FreeUpdateCheckResult
- * @property {boolean} free
- *   True if all conditions pass and the update qualifies as free.
- * @property {string} reason
- *   Human-readable explanation — always present. On success, a
- *   short "free update" tag; on failure, the first failing rule.
- * @property {boolean} [refused]
- *   Present (true) only when every spec rule passed and the rate limit
- *   alone rejected: the update is free-shaped but its allowance is spent,
- *   and the consumer must refuse it rather than price it.
- *
- * There is deliberately no adjusted-expiry field. A free update buys no time,
- * so it must not move the app's expiry — but shortening the ttl it carries
- * would rewrite content its owner signed. The caller keeps the app's existing
- * term start instead, leaving the signed spec untouched.
- */
-
-/**
- * Check whether a v9 spec update qualifies as free.
- *
- * @param {Object} opts
- * @param {Object} opts.oldSpec - currently registered v9 spec, CONSTRUCTED — a
- *   FluxAppSpecV9, or an OpenedSpec delegating to one. Not a
- *   serialized document: rule 3 compares Placement objects, and a serialized
- *   spec has no `placement` at all (it is a defaulted field that materialises
- *   only on the instance).
- * @param {Object} opts.newSpec - proposed v9 spec, same shape as oldSpec
- * @param {Map<string, number>} opts.oldMetered - every quantity the pricer
- *   meters for the prior spec (meteredQuantities of its price breakdown).
- *   Supplied by the caller so the encryption flag is honoured — the rule never
- *   re-derives it from the spec.
- * @param {Map<string, number>} opts.newMetered - the same for the proposed spec.
- * @param {Array<{timestamp: number, type: string}>} opts.recentEvents
- *   The app's events confirmed before the update being checked. The rate
- *   limit counts the update events among them (`fluxappupdate` or
- *   `zelappupdate`); registration events do not consume the allowance.
- *   The update being checked must not be in the list: it would count
- *   against itself.
- * @param {number} opts.asOf - the confirming block's time in milliseconds.
- *   The rate-limit windows end here, so every node asks the same question
- *   about the same message; a node's own clock would give each node its own
- *   window, and a node replaying the chain later would see an empty one.
- * @returns {FreeUpdateCheckResult}
- */
-function checkFreeUpdate({ oldSpec, newSpec, oldMetered, newMetered, recentEvents, asOf }) {
-  if (oldSpec == null || typeof oldSpec !== 'object') {
-    throw new TypeError('checkFreeUpdate: oldSpec must be a canonical v9 spec object');
-  }
-  if (newSpec == null || typeof newSpec !== 'object') {
-    throw new TypeError('checkFreeUpdate: newSpec must be a canonical v9 spec object');
-  }
-  // Rule 0: the version must not change. An update to a new version is a new
-  // kind of spec, priced whole against the unused share of the old term; what
-  // the rules below compare, metered quantities included, exists only between
-  // two specs of one version.
-  if (oldSpec.version !== newSpec.version) {
-    return { free: false, reason: `version changed (${oldSpec.version} to ${newSpec.version})` };
-  }
-
-  if (!(oldMetered instanceof Map) || !(newMetered instanceof Map)) {
-    throw new TypeError('checkFreeUpdate: oldMetered and newMetered must be Maps from meteredQuantities');
-  }
-  if (!Array.isArray(recentEvents)) {
-    throw new TypeError('checkFreeUpdate: recentEvents must be an array');
-  }
-  if (!Number.isFinite(asOf)) {
-    throw new TypeError('checkFreeUpdate: asOf must be a finite number of milliseconds');
-  }
-  // Refused here rather than in rule 3, where the two shapes fail differently
-  // and one of them fails quietly. A serialized spec has no `placement`, so it
-  // throws a bare "cannot read properties of undefined" from the middle of the
-  // rules; a mix of one constructed and one serialized does not throw at all —
-  // Placement.equals answers false for a non-Placement, so the update is
-  // reported as changing its placement and BILLED, for a change nobody made.
-  //
-  // `instanceof` is the right check and not a weak one: brandClass gives
-  // Placement a Symbol.hasInstance that tests a shared symbol, so this holds
-  // across two copies of the package in one tree. It is scoped by major on
-  // purpose — two majors are two wire contracts and must not claim each other's
-  // objects, which is why this does not use the duck-typed recognizer the error
-  // classes carry.
-  if (!(oldSpec.placement instanceof Placement) || !(newSpec.placement instanceof Placement)) {
-    throw new TypeError(
-      'checkFreeUpdate: oldSpec and newSpec must be constructed specs — placement must be a '
-      + 'Placement. A serialized spec has no placement; pass FluxAppSpecV9 or '
-      + 'OpenedSpec instances.',
-    );
-  }
-
-  // Rule 1: the ttl must not increase — a longer subscription is more time on
-  // the network, and time is what an owner pays for.
-  //
-  // This compares two DURATIONS, which is only half the guard: resubmitting an
-  // unchanged spec asks for the same duration while restarting the clock, and
-  // that is an extension too. The other half is the caller's, and it is
-  // structural rather than a rule here — a free update keeps the app's existing
-  // term start, so it cannot move the expiry whatever its ttl says.
-  const oldTtl = typeof oldSpec.ttl === 'number' ? oldSpec.ttl : 0;
-  const newTtl = typeof newSpec.ttl === 'number' ? newSpec.ttl : 0;
-  if (newTtl > oldTtl) {
-    return { free: false, reason: 'TTL increased' };
-  }
-
-  // Rule 2: instances must match.
-  if (newSpec.instances !== oldSpec.instances) {
-    return { free: false, reason: 'instances changed' };
-  }
-
-  // Rule 3: placement must match. Deep comparison on the four
-  if (!oldSpec.placement.equals(newSpec.placement)) {
-    return { free: false, reason: 'placement changed' };
-  }
-
-  // Rule 4: nothing the pricer meters went up. It is asked of the breakdown
-  // the pricer already produced rather than a list written out here.
-  //
-  // Written out, it drifted: standard ports are metered and were never
-  // compared, and the two per-unit features were compared by presence, so one
-  // custom domain becoming fifty added no feature name and read as unchanged.
-  // Reading the breakdown means a quantity added to pricing is covered the day
-  // it is added.
-  //
-  // Rates are not consulted. A quantity charged at zero today is still metered,
-  // and rates are governance data that move without a release — which is what
-  // made standard ports look harmless. And an owner must not be able to add a
-  // currently-free thing during a free update and keep it when its fee turns on.
-  for (const [quantity, newAmount] of newMetered) {
-    const oldAmount = oldMetered.get(quantity) ?? 0;
-    if (newAmount > oldAmount) {
-      return { free: false, reason: `${quantity} increased` };
-    }
-  }
-
-  // Rule 5: rate limiting. A rate rejection is a DISTINGUISHED outcome:
-  // every spec rule above passed, so the update is free-shaped — it buys
-  // nothing — and only the allowance is spent. It carries refused: true so
-  // the consumer REFUSES it rather than pricing it; priced, an unchanged
-  // spec's cost collapses to the floor and the mandatory floor payment
-  // would apply it WITH a term restart the owner never asked for. Money
-  // alone must not convert an update that asks for nothing into a purchase.
-  const rate = checkRateLimit(recentEvents, asOf);
-  if (!rate.ok) {
-    return { free: false, refused: true, reason: rate.reason };
-  }
-
-  // All rules passed. No proration math, because nothing is being charged and
-  // the app keeps the term it already had.
-  return {
-    free: true,
-    reason: 'free update',
-  };
-}
-
-/**
- * Rate-limit check over recent update events. Returns ok=true if
- * under all limits. Only counts events with type 'fluxappupdate'
- * or 'zelappupdate' — registration events do not consume the
- * update budget.
- *
- * Limits:
- *   - Max 5 updates in the last 24 hours
- *   - Max 8 updates in the last 48 hours
- *   - Max 10 updates in the last 120 hours (5 days)
- */
-function checkRateLimit(recentEvents, asOf) {
-  // Only what the chain had accepted by the confirming block counts. An event
-  // stamped after it is outside every window, so a node that re-reads the
-  // chain with later messages already stored answers as it did the first time.
-  const updates = recentEvents.filter(
-    (e) => e && (e.type === 'fluxappupdate' || e.type === 'zelappupdate') && e.timestamp <= asOf,
-  );
-
-  const MS_PER_HOUR = 3600000;
-
-  const in24h = updates.filter((e) => e.timestamp > asOf - 24 * MS_PER_HOUR).length;
-  if (in24h >= 5) {
-    return { ok: false, reason: `rate limit: ${in24h} updates in 24h (max 5)` };
-  }
-
-  const in48h = updates.filter((e) => e.timestamp > asOf - 48 * MS_PER_HOUR).length;
-  if (in48h >= 8) {
-    return { ok: false, reason: `rate limit: ${in48h} updates in 48h (max 8)` };
-  }
-
-  const in120h = updates.filter((e) => e.timestamp > asOf - 120 * MS_PER_HOUR).length;
-  if (in120h >= 10) {
-    return { ok: false, reason: `rate limit: ${in120h} updates in 120h (max 10)` };
-  }
-
-  return { ok: true };
-}
-
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/index.js
 /**
  * @runonflux/flux-spec-policy
@@ -67050,8 +67311,6 @@ function checkRateLimit(recentEvents, asOf) {
 
 
 // Pricing engine.
-
-
 
 
 
@@ -67181,35 +67440,33 @@ function engine(context, rates, fluxUsdRate) {
 function monthsOf(spec, context) {
     return (priced(spec, context.chain).termSeconds({ height: context.height }) / spec_src/* DEFAULT_LIFETIME_SECONDS */.cIk);
 }
-/** Monthly USD price of a specification with the USD table, as FluxOS prices it. */
-function usdPerMonth(spec, context, rates = DEFAULT_USD_RATES) {
-    return round2(engine(context, rates).monthlyPrice(priced(spec, context.chain), context.height, rates));
+/** The prices in force for a v9 message signed at `timestamp` (ms; now when absent). */
+async function pricesInForce(node, timestamp) {
+    return node.getV2(`/apps/prices${timestamp === undefined ? '' : `?timestamp=${timestamp}`}`, { timeoutMs: 30000 });
 }
 /**
- * Local estimate of the Flux Cloud price for a NEW registration, from flux-spec's
- * pricing engine: the network's own formula, for instant what-if estimates. It does
- * not know about update credits or marketplace multipliers, so the network quote
- * stays authoritative.
+ * A v9 spec's registration price, priced here with flux-spec-policy's engine on
+ * the prices a node served: the figure the node's quote gives a registration
+ * signed at the same time. An update's credit for its unused term is the node's
+ * to work out, so an update is quoted by the node.
  */
-function estimateQuote(spec, rates, fluxUsdRate, context) {
-    const quote = engine(context, rates, fluxUsdRate).quote(priced(spec, context.chain), {
-        height: context.height,
-    });
-    const months = monthsOf(spec, context);
+async function quoteInForce(inForce, spec) {
+    const engine = PricingEngine.from(inForce);
+    const { height } = inForce.pricedAt;
+    const duration = spec.termSeconds({ height });
+    const breakdown = await engine.price(spec, { height, duration, isEncrypted: spec.isEncrypted });
+    const usd = engine.fiatPriceOf(breakdown.total);
+    const months = duration / spec_src/* DEFAULT_LIFETIME_SECONDS */.cIk;
     return {
-        usd: quote.usd,
-        flux: quote.flux,
-        fluxDiscountPercent: quote.fluxDiscount,
-        expireBlocks: termBlocks(spec),
+        usd,
+        flux: breakdown.total / 1e8,
+        fluxDiscountPercent: 0,
+        expireBlocks: null,
         months: round2(months),
-        usdPerMonth: months > 0 ? round2(quote.usd / months) : quote.usd,
-        fluxUsdRate: Number(fluxUsdRate.toFixed(4)),
-        source: 'local-estimate',
+        usdPerMonth: usd === null || months <= 0 ? usd : round2(usd / months),
+        fluxUsdRate: inForce.fluxUsdPriceE4 === null ? null : inForce.fluxUsdPriceE4 / 10000,
+        source: 'prices-in-force',
     };
-}
-function estimateUsd(spec, rates, context) {
-    return engine(context, rates, 1).quote(priced(spec, context.chain), { height: context.height })
-        .usd;
 }
 // ---------------------------------------------------------------------------
 // Consensus floor. Guard only; never quoted.

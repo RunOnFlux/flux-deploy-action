@@ -47522,7 +47522,7 @@ function escapeJsonPtr(str) {
 
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2601);
-/* harmony import */ var _runonflux_flux_cloud__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(571);
+/* harmony import */ var _runonflux_flux_cloud__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1730);
 /* harmony import */ var _main_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(4375);
 
 
@@ -47545,10 +47545,10 @@ __nccwpck_require__.d(__webpack_exports__, {
 
 ;// CONCATENATED MODULE: external "fs/promises"
 const promises_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("fs/promises");
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
-var src = __nccwpck_require__(2928);
-// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 60 modules
-var spec_backend_src = __nccwpck_require__(9633);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 97 modules
+var src = __nccwpck_require__(7232);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 54 modules
+var spec_backend_src = __nccwpck_require__(1768);
 ;// CONCATENATED MODULE: ./src/inputs.ts
 /**
  * The action's inputs, read and refused here so that nothing past this point
@@ -49062,7 +49062,7 @@ module.exports = {
 
 /***/ }),
 
-/***/ 571:
+/***/ 1730:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 // ESM COMPAT FLAG
@@ -49143,8 +49143,8 @@ const MAINNET_ENDPOINTS = Object.freeze({
 //# sourceMappingURL=settings.js.map
 // EXTERNAL MODULE: ../flux-cloud/node_modules/@runonflux/utxo-lib/src/index.js
 var src = __nccwpck_require__(8543);
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
-var spec_src = __nccwpck_require__(2928);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 97 modules
+var spec_src = __nccwpck_require__(7232);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-crypto/src/EnterpriseSealProvider.js
 
 
@@ -53552,7 +53552,7 @@ class Aes128Gcm {
  * });
  * ```
  */
-class Aes256Gcm extends Aes128Gcm {
+class aesGcm_Aes256Gcm extends Aes128Gcm {
     constructor() {
         super(...arguments);
         /** AeadId.Aes256Gcm (0x0002) */
@@ -54414,7 +54414,7 @@ class dhkemNative_DhkemP521HkdfSha512Native extends Dhkem {
  * });
  * ```
  */
-class CipherSuite extends CipherSuiteNative {
+class native_CipherSuite extends CipherSuiteNative {
 }
 /**
  * The DHKEM(P-256, HKDF-SHA256) for HPKE KEM implementing {@link KemInterface}.
@@ -54521,7 +54521,7 @@ class DhkemP521HkdfSha512 extends (/* unused pure expression or super */ null &&
  * });
  * ```
  */
-class HkdfSha256 extends HkdfSha256Native {
+class native_HkdfSha256 extends HkdfSha256Native {
 }
 /**
  * The HKDF-SHA384 for HPKE KDF implementing {@link KdfInterface}.
@@ -54824,7 +54824,7 @@ class X25519 extends NativeAlgorithm {
  * });
  * ```
  */
-class DhkemX25519HkdfSha256 extends Dhkem {
+class dhkemX25519_DhkemX25519HkdfSha256 extends Dhkem {
     constructor() {
         const kdf = new HkdfSha256Native();
         super(identifiers_KemId.DhkemX25519HkdfSha256, new X25519(kdf), kdf);
@@ -57051,7 +57051,7 @@ function computeTag(fn, isLE, key, data, AAD) {
  * cipher.encrypt(new Uint8Array([1, 2, 3]));
  * ```
  */
-const gcm = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 12, tagLength: 16, varSizeNonce: true }, function aesgcm(key, nonce, AAD) {
+const aes_gcm = /* @__PURE__ */ wrapCipher({ blockSize: 16, nonceLength: 12, tagLength: 16, varSizeNonce: true }, function aesgcm(key, nonce, AAD) {
     // SP 800-38D lets implementations narrow supported IV lengths.
     // This wrapper intentionally requires at least 8 bytes; OpenSSL accepts shorter IVs too.
     // 12-byte nonces take the fast path; other allowed lengths use GHASH to derive J0.
@@ -58104,8 +58104,8 @@ class HpkeTransportProvider extends spec_src/* TransportCryptoProvider */.oIf {
    * @returns {Promise<HpkeTransportProvider>}
    */
   static async create() {
-    const kem = new DhkemX25519HkdfSha256();
-    const suite = new CipherSuite({ kem, kdf: new HkdfSha256(), aead: new Aes256Gcm() });
+    const kem = new dhkemX25519_DhkemX25519HkdfSha256();
+    const suite = new native_CipherSuite({ kem, kdf: new native_HkdfSha256(), aead: new aesGcm_Aes256Gcm() });
     const keyPair = await suite.kem.generateKeyPair();
     const publicKey = new Uint8Array(await suite.kem.serializePublicKey(keyPair.publicKey));
     return new HpkeTransportProvider(suite, keyPair.privateKey, publicKey);
@@ -58141,7 +58141,7 @@ class HpkeTransportProvider extends spec_src/* TransportCryptoProvider */.oIf {
       algorithm: spec_src/* TRANSPORT_ALGORITHM */.MPw,
       encapsulatedKey: new Uint8Array(sender.enc),
       nonce,
-      ciphertext: gcm(key, nonce, aad).encrypt(plaintext),
+      ciphertext: aes_gcm(key, nonce, aad).encrypt(plaintext),
     });
   }
 
@@ -58183,6 +58183,97 @@ function HpkeTransportProvider_assertBytes(fields) {
       throw new Error(`HpkeTransportProvider: ${name} must be a Uint8Array`);
     }
   }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-crypto/src/transportNode.js
+
+
+
+
+const transportNode_EXPORT_KEY_BYTES = 32;
+const transportNode_encode = (text) => new TextEncoder().encode(text);
+const suite = () => new CipherSuite({ kem: new DhkemX25519HkdfSha256(), kdf: new HkdfSha256(), aead: new Aes256Gcm() });
+
+/**
+ * The node's side of the v9 transport channel, the counterpart of
+ * HpkeTransportProvider's. A submission is opened in two steps, split so the
+ * spec's bytes never reach the holder of the transport key:
+ *
+ *   1. `exportSubmissionKey` — the holder of the node's X25519 transport key
+ *      (fluxbench on an ArcaneOS node) decapsulates the envelope's key and
+ *      exports the per-submission AES key under TRANSPORT_EXPORT_LABEL.
+ *   2. `openSubmission` — the node opens the AES-256-GCM ciphertext with it.
+ *
+ * A view goes the other way: `sealView` seals a node's answer to a viewer's
+ * key with HPKE single-shot, so the envelope carries no nonce.
+ */
+
+/**
+ * The per-submission key a sealed submission was encrypted under, as the
+ * holder of the transport key derives it.
+ *
+ * @param {Object} args
+ * @param {CryptoKey} args.privateKey - the transport key pair's private half, as @hpke/core holds it
+ * @param {Uint8Array} args.encapsulatedKey - the envelope's
+ * @returns {Promise<Uint8Array>} 32 bytes
+ */
+async function exportSubmissionKey({ privateKey, encapsulatedKey }) {
+  if (!(encapsulatedKey instanceof Uint8Array)) {
+    throw new Error('exportSubmissionKey: encapsulatedKey must be a Uint8Array');
+  }
+  const recipient = await suite().createRecipientContext({
+    recipientKey: privateKey,
+    enc: encapsulatedKey,
+    info: transportNode_encode(TRANSPORT_INFO),
+  });
+  return new Uint8Array(await recipient.export(transportNode_encode(TRANSPORT_EXPORT_LABEL), transportNode_EXPORT_KEY_BYTES));
+}
+
+/**
+ * Open a sealed submission with its per-submission key.
+ *
+ * @param {Object} args
+ * @param {TransportEnvelope} args.envelope - a submission: it carries a nonce
+ * @param {Uint8Array} args.aad - buildTransportAad (or buildContentTransportAad) of the message it is in
+ * @param {Uint8Array} args.key - from exportSubmissionKey
+ * @returns {Uint8Array} plaintext
+ * @throws {Error} when the envelope is a view (no nonce), or does not open under `key` and `aad`
+ */
+function openSubmission({ envelope, aad, key }) {
+  if (!(envelope instanceof TransportEnvelope)) {
+    throw new Error('openSubmission: envelope must be a TransportEnvelope');
+  }
+  if (envelope.nonce === null) {
+    throw new Error('openSubmission: the envelope is a view sealed to a viewer, not a submission');
+  }
+  try {
+    return gcm(key, envelope.nonce, aad).decrypt(envelope.ciphertext);
+  } catch (cause) {
+    throw new Error('openSubmission: the envelope does not open under this key and aad', { cause });
+  }
+}
+
+/**
+ * Seal a node's answer to a viewer's X25519 key: the view direction.
+ *
+ * @param {Object} args
+ * @param {Uint8Array} args.plaintext
+ * @param {Uint8Array} args.aad - buildSpecViewAad of the answer's appName and timestamp
+ * @param {Uint8Array} args.publicKey - the viewer's 32-byte key, as its owner signed it
+ * @param {string} args.info - SPEC_VIEW_INFO
+ * @returns {Promise<TransportEnvelope>} with no nonce
+ */
+async function sealView({ plaintext, aad, publicKey, info }) {
+  const hpke = suite();
+  const sender = await hpke.createSenderContext({
+    recipientPublicKey: await hpke.kem.deserializePublicKey(publicKey),
+    info: transportNode_encode(info),
+  });
+  return new TransportEnvelope({
+    algorithm: TRANSPORT_ALGORITHM,
+    encapsulatedKey: new Uint8Array(sender.enc),
+    ciphertext: new Uint8Array(await sender.seal(plaintext, aad)),
+  });
 }
 
 // EXTERNAL MODULE: ../flux-spec/node_modules/@noble/hashes/sha2.js + 2 modules
@@ -60241,12 +60332,14 @@ function signBtcMessage(message, privateKey, { compressed = true } = {}) {
  * `@runonflux/flux-spec` owns every answer the network must agree on: hashes,
  * signature checks, canonical forms, envelope formats and the provider
  * interfaces. This package owns the operations that need a key the library does
- * not hold: implementations of those interfaces, and signing a message with an
- * owner's key. Providers backed by a node's secure
- * backend live in FluxOS, which holds that channel.
+ * not hold: implementations of those interfaces, the node's half of the
+ * transport channel, and signing a message with an owner's key. Providers backed
+ * by a node's secure backend live in FluxOS, which holds that channel, and open
+ * and seal through the node functions here.
  *
  * Browser-safe: `check:browser-safe` refuses anything Node-only in `src`.
  */
+
 
 
 
@@ -60818,8 +60911,8 @@ async function fetchSpecView(node, session, owner, name) {
     return JSON.parse(Buffer.from(plaintext).toString('utf8'));
 }
 //# sourceMappingURL=enterprise.js.map
-// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 60 modules
-var spec_backend_src = __nccwpck_require__(9633);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/index.js + 54 modules
+var spec_backend_src = __nccwpck_require__(1768);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-policy/src/features/registry.js
 
 
@@ -67318,7 +67411,7 @@ async function sealOn(node, spec, owner, chain) {
 /** The message for `prepared`'s spec signed at `timestamp`, sealed on `node` when the spec is private. */
 async function messageAt(settings, owner, node, fields, timestamp) {
     const seal = await sealOn(node, fields.spec, owner, settings.chain);
-    return (0,spec_backend_src/* appEventFor */.rG)({
+    return (0,spec_src/* appEventFor */.rG3)({
         type: fields.action === 'update' ? spec_src/* TRANSPORT_PURPOSE */.no1.UPDATE : spec_src/* TRANSPORT_PURPOSE */.no1.REGISTER,
         spec: fields.spec,
         timestamp,
@@ -74098,7 +74191,7 @@ const oidNist = (suffix) => ({
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   X: () => (/* binding */ AppComponentV8)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 /* harmony import */ var _legacyPorts_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(6322);
 /* harmony import */ var _LegacyComponentPersistentStorage_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(8107);
 /* harmony import */ var _conversion_domains_js__WEBPACK_IMPORTED_MODULE_5__ = __nccwpck_require__(113);
@@ -74389,7 +74482,7 @@ function parseGracefulShutdownSec(description) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   $: () => (/* binding */ LegacyComponentPersistentStorage)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 /* harmony import */ var _conversion_containerData_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1743);
 
 
@@ -74534,7 +74627,7 @@ function buildComposeContext(compose) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   K: () => (/* binding */ legacyPorts)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 
 
 /**
@@ -74574,8 +74667,8 @@ __nccwpck_require__.d(__webpack_exports__, {
 
 ;// CONCATENATED MODULE: external "node:path"
 const external_node_path_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:path");
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
-var src = __nccwpck_require__(2928);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 97 modules
+var src = __nccwpck_require__(7232);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/conversion/containerData.js
 
 
@@ -75510,21 +75603,835 @@ const OUTPOINT_RE = /^[0-9a-f]{64}:\d{1,5}$/;
 
 /***/ }),
 
-/***/ 9633:
+/***/ 7289:
+/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+
+
+// EXPORTS
+__nccwpck_require__.d(__webpack_exports__, {
+  L: () => (/* binding */ upgradeToV9)
+});
+
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 97 modules
+var src = __nccwpck_require__(7232);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/containerData.js + 1 modules
+var containerData = __nccwpck_require__(1743);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/geolocation.js + 2 modules
+var geolocation = __nccwpck_require__(6861);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/domains.js
+var domains = __nccwpck_require__(113);
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/conversion/fromLegacy.js
+
+
+
+
+
+/** v9 keys both components and dependency targets by this name rule. */
+function toV9Name(name) {
+  return String(name).toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+/** v9 `dependencies` maxProperties. Most on chain is 2. */
+const MAX_V9_DEPENDENCIES = 5;
+
+/**
+ * Convert a v1-v8 spec to a v9 document: the body of the v1-v8 upgrade
+ * (upgradeToV9.js), reached through `upgradeDraft()`.
+ *
+ * @param {import('@runonflux/flux-spec').FluxAppSpecBase} oldSpec - a readable v1-v8 spec: a legacy class instance, or an OpenedSpec holding one
+ * @param {{ confirmationHeight?: number }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
+ * @returns {{ spec: Object, warnings: string[], unresolvedRegions: Array<{entry: string, list: 'allow'|'deny', country?: string, region?: string}> }}
+ *   v9 canonical spec blob, warnings, and any region name the vocabulary could
+ *   not spell. An unresolved region is ABSENT from the returned placement — it
+ *   is never widened to its country — so a caller that ignores
+ *   `unresolvedRegions` would hand the owner a draft to sign that quietly drops
+ *   a pin they are still paying for. Treat a non-empty list as "this draft is
+ *   not complete yet", the same way a missing required field is treated.
+ * @throws {Error} on hard failures (v7 secrets, unresolvable storage refs)
+ */
+function fromLegacy(oldSpec, options = {}) {
+  const version = oldSpec.version;
+  if (version >= 9) {
+    throw new Error(`fromLegacy() only converts v1-v8 specs, got v${version}`);
+  }
+
+  const warnings = [];
+
+  const unresolvedRegions = [];
+
+  // ── Hard failure checks ──────────────────────────────────────────────
+
+  // v7 with non-empty secrets cannot be auto-converted
+  if (version === 7) {
+    for (const comp of Object.values(oldSpec.components)) {
+      const rawSecrets = comp._field('_secrets');
+      if (rawSecrets && rawSecrets !== '') {
+        throw new Error(
+          'v7 apps with encrypted secrets cannot be auto-converted. Manual re-registration required.',
+        );
+      }
+    }
+  }
+
+  // ── Nodes warning ────────────────────────────────────────────────────
+
+  if (version >= 7) {
+    const nodes = oldSpec.nodes;
+    if (nodes && nodes.length > 0) {
+      warnings.push(
+        `Node whitelist [${nodes.map((n) => `'${n}'`).join(', ')}] removed. Use geolocation for placement preferences.`,
+      );
+    }
+  }
+
+  // ── Build component names list (for cross-component mount resolution) ──
+  // v9 component names follow the app-name rule: lowercase alphanumeric with
+  // internal hyphens. Legacy names may carry uppercase (56 production cases like
+  // DiBiFetch, Minecraft) or, in principle, '_'/'.'; lowercase them and replace
+  // any disallowed char with '-', warning on each transform.
+
+  const componentEntries = Object.entries(oldSpec.components);
+  const v9Names = componentEntries.map(([name]) => {
+    const lower = name.toLowerCase();
+    if (lower !== name) {
+      warnings.push(
+        `${name}: component name lowercased to "${lower}" (v9 requires lowercase)`,
+      );
+    }
+    const sanitized = toV9Name(lower);
+    if (sanitized !== lower) {
+      warnings.push(
+        `${lower}: component name sanitized to "${sanitized}" (v9 allows lowercase alphanumeric and internal hyphens only)`,
+      );
+    }
+    return sanitized;
+  });
+
+  // Two legacy names can arrive here distinct and leave identical: v9 keys
+  // components by name, so the second overwrites the first and the draft comes
+  // out a container short. The owner then signs a spec missing one, and the only
+  // warning above says a name was lowercased.
+  //
+  // Refused rather than disambiguated. A component's name is not private to it —
+  // cross-component mounts and the loadBalancing map both reach for it — so
+  // renaming one to `web-2` silently changes what those point at, and only the
+  // owner knows which container is which. That is the same answer this function
+  // already gives a v7 spec with encrypted secrets: some legacy apps have no
+  // faithful v9 form, and saying so beats inventing one.
+  //
+  // Keyed on the SANITIZED name, not the lowercased one: the character
+  // replacement collides too, so `web_1` and `web.1` both arrive as `web-1`.
+  //
+  // Zero on chain, measured over 71,914 components in 60,218 cleartext composes
+  // and the 5,433 opened from sealed specs on a node — at every fold: exact,
+  // case, and sanitized.
+  const byV9Name = new Map();
+  for (let i = 0; i < v9Names.length; i += 1) {
+    const taken = byV9Name.get(v9Names[i]);
+    if (taken !== undefined) {
+      throw new Error(
+        `Components "${taken}" and "${componentEntries[i][0]}" both become "${v9Names[i]}" in v9, `
+        + 'which keys components by name. Rename one before converting.',
+      );
+    }
+    byV9Name.set(v9Names[i], componentEntries[i][0]);
+  }
+
+  // ── Convert each component ───────────────────────────────────────────
+
+  // A component whose name changes continues the legacy one by renamedFrom, so
+  // the update keeps its container and its data.
+  const components = {};
+  for (let i = 0; i < componentEntries.length; i++) {
+    const [legacyName, comp] = componentEntries[i];
+    const converted = convertComponent(v9Names[i], comp, v9Names);
+    if (v9Names[i] !== legacyName) {
+      converted.component.renamedFrom = legacyName;
+      warnings.push(`${legacyName}: continued as "${v9Names[i]}" by renamedFrom "${legacyName}", keeping its data`);
+    }
+    components[v9Names[i]] = converted.component;
+    warnings.push(...converted.warnings);
+  }
+
+  // ── Convert spec-level fields ────────────────────────────────────────
+
+  // Placement — geolocation
+  let geoAllow = null;
+  let geoDeny = null;
+  if (version >= 5) {
+    // The getter, not `_field`. Every version that reaches here (v5+) defines
+    // `get geolocation()` as exactly this read, so the value is identical — but
+    // asking through the front door is what lets an OpenedSpec be
+    // converted directly. That wrapper delegates the whole public surface and
+    // deliberately withholds the internals, so one reach underneath it was the
+    // only thing forcing callers to unwrap `.spec` to convert an encrypted app.
+    // Components are still read through `_field`: their legacy raw values
+    // (`_hdd`, `_ports`, `_secrets`) have no public equivalent, and components
+    // pass through the wrapper unchanged.
+    const rawGeo = oldSpec.geolocation || [];
+    if (rawGeo.length > 0) {
+      const geoResult = (0,geolocation/* convertGeolocation */.S)(rawGeo);
+      geoAllow = geoResult.geoAllow;
+      geoDeny = geoResult.geoDeny;
+      warnings.push(...geoResult.warnings);
+      // Reported, not thrown, and not widened either. Convert is a draft
+      // generator: a gap the owner can fix comes back ON the draft for them to
+      // complete, and this is one of those — they are the only party who knows
+      // which region they meant. What it must not do is convert the pin to the
+      // whole country, because the draft is what gets signed and by then the
+      // spec would no longer disagree with the warning attached to it. So the
+      // entry is absent from the draft and named here, and the caller is
+      // expected to refuse to call the draft complete until it is resolved.
+      unresolvedRegions.push(...geoResult.unresolved);
+    }
+  }
+
+  // Contacts
+  let contacts = null;
+  if (version >= 5) {
+    const rawContacts = oldSpec.contacts || [];
+    if (rawContacts.length > 0) {
+      const result = convertContacts(rawContacts);
+      contacts = result.contacts;
+      if (result.malformedStorageRef) {
+        warnings.push(
+          `contacts: malformed F_S_CONTACTS entry "${result.malformedStorageRef}" — dropped. Add valid contacts before signing.`,
+        );
+      }
+      if (result.droppedEmails && result.droppedEmails.length > 0) {
+        warnings.push(
+          `contacts: dropped ${result.droppedEmails.length} malformed email(s): ${result.droppedEmails.map((e) => `"${e}"`).join(', ')}`,
+        );
+      }
+    }
+  }
+  if (contacts === null) {
+    warnings.push(
+      'contacts: legacy spec has no usable contacts; contacts is required in v9. Add contacts before signing.',
+    );
+  }
+
+  // The legacy term in seconds, clamped to v9's valid range (86400–31536000).
+  // Legacy "1 year" expires slightly exceed v9's clean 365-day definition.
+  const rawTtl = termSecondsOf(oldSpec, options.confirmationHeight);
+  const MAX_TTL = 31536000; // 1 year — must match v9 schema
+  const MIN_TTL = 86400;    // 1 day — must match v9 schema
+  let ttl = rawTtl;
+  if (rawTtl > MAX_TTL) {
+    warnings.push(
+      `ttl: legacy expire of ${oldSpec.expire} blocks converts to ${rawTtl}s (${(rawTtl / 86400).toFixed(1)} days); clamped to ${MAX_TTL}s (365 days)`,
+    );
+    ttl = MAX_TTL;
+  } else if (rawTtl !== 0 && rawTtl < MIN_TTL) {
+    warnings.push(
+      `ttl: legacy expire of ${oldSpec.expire} blocks converts to ${rawTtl}s (under 1 day); clamped to ${MIN_TTL}s (1 day)`,
+    );
+    ttl = MIN_TTL;
+  }
+
+  // App name — v9 requires lowercase
+  let appName = oldSpec.name;
+  const lowerName = appName.toLowerCase();
+  if (lowerName !== appName) {
+    warnings.push(
+      `app name "${appName}" lowercased to "${lowerName}" (v9 requires lowercase)`,
+    );
+    appName = lowerName;
+  }
+
+  const v9Spec = {
+    version: 9,
+    name: appName,
+    description: oldSpec.description,
+    owner: oldSpec.owner,
+    components,
+    instances: oldSpec.instances,
+    ttl,
+  };
+
+  // Placement — only include if non-default values exist
+  const staticIp = oldSpec.staticip || false;
+  const dataCenter = oldSpec.datacenter || false;
+  if (staticIp || dataCenter || geoAllow || geoDeny) {
+    const placement = {};
+    if (staticIp) placement.staticIp = true;
+    if (dataCenter) placement.dataCenter = true;
+    if (geoAllow) placement.geoAllow = geoAllow;
+    if (geoDeny) placement.geoDeny = geoDeny;
+    v9Spec.placement = placement;
+  }
+
+  // contacts is required in v9. Only include the field when we have real
+  // data — when omitted, the submission schema reports "Required" cleanly,
+  // signalling that the user must add contacts before signing.
+  if (contacts !== null) {
+    v9Spec.contacts = contacts;
+  }
+
+  // ── The three settings v8 keeps in free text ─────────────────────────
+  //
+  // v8 has no fields for inter-app linking, dependency-only life, or a graceful
+  // stop window, so owners write them as tokens in description text and the v8
+  // classes parse them — each already returning v9's exact shape, because they
+  // were written as transition shims for this conversion. It then copied the
+  // description and emitted none of them, so an owner signed a draft that had
+  // silently lost all three. Live on chain: 494 messages carry networkWith
+  // across 244 apps, 35 carry dependencyOnly, and 337 components carry
+  // gracefulShutdownSec.
+  //
+  // The component token is picked up in convertComponent; these two are
+  // app-level.
+  if (version === 8) {
+    const activation = oldSpec.activation;
+    if (activation) v9Spec.activation = activation;
+
+    const edges = oldSpec.dependencyEntries();
+    if (edges.length > 0) {
+      // Keyed by app name, under the same rule v9 keys components by — so a
+      // target is transformed the way its own app name will be when IT is
+      // converted, or the edge would point at a name that never exists. Zero of
+      // the 494 need it today; the transform is here so the edge and the target
+      // cannot drift apart if one ever does.
+      const dependencies = {};
+      for (const [target, edge] of edges) {
+        const key = toV9Name(target);
+        if (!key) {
+          warnings.push(
+            `dependencies: target "${target}" has no valid v9 name and the edge was dropped.`,
+          );
+          continue;
+        }
+        if (key !== target) {
+          warnings.push(`dependencies: target "${target}" lowercased to "${key}" (v9 requires lowercase)`);
+        }
+        if (dependencies[key]) {
+          throw new Error(
+            `Dependency targets "${dependencies[key].from}" and "${target}" both become "${key}" in v9, `
+            + 'which keys dependencies by app name. The tokens must be corrected before converting.',
+          );
+        }
+        dependencies[key] = { ...edge, from: target };
+      }
+      for (const key of Object.keys(dependencies)) delete dependencies[key].from;
+
+      const count = Object.keys(dependencies).length;
+      if (count > MAX_V9_DEPENDENCIES) {
+        throw new Error(
+          `This app links to ${count} apps, and v9 allows at most ${MAX_V9_DEPENDENCIES}. `
+          + 'Reduce the networkWith list before converting.',
+        );
+      }
+      if (count > 0) {
+        v9Spec.dependencies = dependencies;
+        // Populated and flagged rather than dropped. Losing a setting without
+        // saying so is the defect; a draft the network may not accept yet is a
+        // thing the owner can see and decide about.
+        warnings.push(
+          'dependencies: converted from the networkWith token. Inter-app dependencies are '
+          + 'feature-gated and may be refused until the relationship resolver ships.',
+        );
+      }
+    }
+  }
+
+  return { spec: v9Spec, warnings, unresolvedRegions };
+}
+
+/**
+ * Convert a single legacy component to v9 format.
+ */
+function convertComponent(name, comp, composeNames) {
+  const warnings = [];
+
+  const rawContainerData = comp._field('_containerData') || '';
+  const hdd = comp._field('_hdd');
+  // Strict parse: self- and forward-references throw here, so conversion of a
+  // spec the production network rejects fails the same way instead of being
+  // quietly repaired into something the owner never wrote.
+  const parsed = (0,containerData/* parseContainerData */.TU)(
+    rawContainerData, hdd, composeNames, composeNames.indexOf(name),
+  );
+  warnings.push(...parsed.warnings);
+
+  // Convert ports
+  const ports = {};
+  const loadBalancing = {};
+
+  const version = comp._field('_version');
+  if (version === 1) {
+    // v1: singular port/containerPort
+    const hp = comp._field('_port');
+    const cp = comp._field('_containerPort');
+    if (hp !== undefined && cp !== undefined) {
+      ports[`tcp_${hp}`] = { containerPort: cp, hostPort: hp };
+    }
+  } else {
+    // v2-v8: parallel arrays
+    const rawPorts = comp._field('_ports') || [];
+    const rawCPorts = comp._field('_containerPorts') || [];
+    const rawDomains = comp._field('_domains') || [];
+
+    // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
+    // exactly one backend, so the same domain on multiple ports is invalid.
+    // Legacy specs sometimes list the same domain for every port (positional
+    // array padding); keep it only on the first port that requested it and
+    // warn about the rest.
+    const seenDomains = new Map(); // domain → first port name
+
+    for (let i = 0; i < rawPorts.length; i++) {
+      const hp = Number(rawPorts[i]);
+      const cp = Number(rawCPorts[i]);
+      // Named for the HOST port: two host ports may publish one container
+      // port, and a name taken from the container port would give them one
+      // v9 entry and drop a port the owner is paying for.
+      const portName = `tcp_${hp}`;
+      ports[portName] = { containerPort: cp, hostPort: hp };
+
+      // Every port is routed to its platform FQDN; a non-empty domain adds the
+      // owner's custom domain on top. A legacy port can pack several domains into one
+      // comma-separated string, so split it first. A domain repeated across ports maps
+      // to a single backend in v9, so keep it on the first port that requested it and
+      // warn about the rest — that port still routes, just without the duplicate.
+      const customDomains = [];
+      for (const domain of (0,domains/* customDomainsFromLegacy */.q)(rawDomains[i]) ?? []) {
+        if (seenDomains.has(domain)) {
+          warnings.push(
+            `${name}: domain "${domain}" already used on port ${seenDomains.get(domain)}; dropping duplicate on port ${portName}`,
+          );
+        } else {
+          seenDomains.set(domain, portName);
+          customDomains.push(domain);
+        }
+      }
+      loadBalancing[portName] = {
+        provider: 'haproxy',
+        mode: 'http',
+        // null, not [], when the port ends up with no custom domain — dropping every
+        // domain as a duplicate lands here too, not just an absent legacy value.
+        customDomains: customDomains.length > 0 ? customDomains : null,
+        managedCertificates: true,
+      };
+    }
+  }
+
+  // Legacy ports are converted as TCP only. If the app needs UDP,
+  // the user must edit port entries before signing.
+  if (Object.keys(ports).length > 0) {
+    warnings.push(
+      `${name}: ports converted as TCP only. If your app requires UDP, edit port entries before signing.`,
+    );
+  }
+
+  // Convert env — strip keys v9 refuses as a variable name
+  const ENV_KEY = new RegExp(src.FluxAppSpecV9.submissionSchema.$defs.envKeyName.pattern);
+  const rawEnvKey = version <= 3 ? '_enviromentParameters' : '_environmentParameters';
+  const rawEnv = comp._field(rawEnvKey) || [];
+  const env = {};
+  for (const entry of rawEnv) {
+    const idx = entry.indexOf('=');
+    if (idx > 0) {
+      const key = entry.substring(0, idx).trim();
+      const value = entry.substring(idx + 1);
+      if (ENV_KEY.test(key)) {
+        env[key] = value;
+      } else {
+        warnings.push(
+          `${name}: dropped invalid env key "${key}" (a v9 variable name is a letter or underscore, then letters, digits, underscores, dots and hyphens)`,
+        );
+      }
+    }
+  }
+
+  let memory = comp.memory;
+
+  // Clamp per-component resources to v9's max (derived from NodeTierV9).
+  // Legacy v1-v8 had no per-component caps; v9 does.
+  const { cpu: MAX_CPU, memoryMb: MAX_MEMORY } = src/* NodeTierV9 */.IhI.maxAppResources();
+  let cpu = comp.cpu;
+  if (cpu > MAX_CPU) {
+    warnings.push(
+      `${name}: cpu ${cpu} exceeds v9 maximum ${MAX_CPU}; clamped`,
+    );
+    cpu = MAX_CPU;
+  }
+  if (memory > MAX_MEMORY) {
+    warnings.push(
+      `${name}: memory ${memory}MB exceeds v9 maximum ${MAX_MEMORY}MB; clamped`,
+    );
+    memory = MAX_MEMORY;
+  }
+
+  // Build sparse component — only include non-default fields
+  const v9Comp = {
+    name,
+    image: comp.image,
+    cpu,
+    memory,
+    rootFsGb: parsed.persistentStorage.rootFsGb,
+    persistentStorage: sparsePersistentStorage(parsed.persistentStorage),
+  };
+
+  // Optional fields — only include when non-default
+  const rawDesc = comp.description;
+  if (rawDesc && rawDesc !== '') v9Comp.description = rawDesc;
+  const rawImageAuth = comp.imageAuth;
+  if (rawImageAuth && rawImageAuth !== '') v9Comp.imageAuth = rawImageAuth;
+  // The third free-text token. v8 has no field for a graceful-stop window, so
+  // an owner writes `gracefulShutdownSec:<n>` into the component description and
+  // AppComponentV8 parses it onto v9's shape; the conversion copied the
+  // description and dropped the setting, so a live app lost its drain window
+  // under v9's daemon-driven stop and nothing said so. 337 components on chain
+  // carry it — all inside sealed specs, so only the decrypted conversion path
+  // ever sees one, which is why a plaintext scan reports none.
+  const shutdown = comp.shutdown;
+  if (shutdown) v9Comp.shutdown = shutdown.serialize();
+  // The node gives every legacy container swap — `MemorySwap` is ram plus a
+  // fixed allowance on all of them — and v9 makes that an owner-declared
+  // field defaulting to 0. Omitted, the draft describes an app with less than
+  // the one it converts, and the storage difference reads as a full update
+  // rather than a version change. v9 bills reserved host disk, so carrying it
+  // moves the price slightly; the alternative is a spec that is not the app.
+  if (comp.swapGb) v9Comp.swapGb = comp.swapGb;
+  if (Object.keys(ports).length > 0) v9Comp.ports = ports;
+  if (Object.keys(loadBalancing).length > 0) v9Comp.loadBalancing = loadBalancing;
+  if (Object.keys(env).length > 0) v9Comp.env = env;
+  if (comp.cmd && comp.cmd.length > 0) v9Comp.cmd = comp.cmd;
+
+  return { component: v9Comp, warnings };
+}
+
+/**
+ * Strip default values from persistentStorage for sparse output.
+ */
+function sparsePersistentStorage(ps) {
+  const sparse = {
+    sizeGb: ps.sizeGb,
+    mounts: ps.mounts,
+  };
+  if (ps.crossComponentMounts && Object.keys(ps.crossComponentMounts).length > 0) {
+    sparse.crossComponentMounts = ps.crossComponentMounts;
+  }
+  if (ps.sync && ps.sync.mode !== 'none') {
+    const sync = { mode: ps.sync.mode };
+    if (ps.sync.exclude && ps.sync.exclude.length > 0) {
+      sync.exclude = ps.sync.exclude;
+    }
+    sparse.sync = sync;
+  }
+  return sparse;
+}
+
+/**
+ * The legacy app's term in seconds: the spec's own `termSeconds`, which is the
+ * wall-clock time its `expire` blocks (or the default lifetime) cover from the
+ * height it was confirmed at, across every block-rate change.
+ *
+ * The default lifetime is the same length at every height, its block count
+ * scaling with the block rate, so a spec stating no `expire` converts without
+ * a height.
+ *
+ * @param {import('@runonflux/flux-spec').FluxAppSpecBase} oldSpec
+ * @param {number|undefined} confirmationHeight - height the spec was last confirmed at
+ * @returns {number} seconds
+ */
+function termSecondsOf(oldSpec, confirmationHeight) {
+  const statesTerm = oldSpec.expire !== undefined && oldSpec.expire !== null;
+  if (statesTerm && (confirmationHeight === undefined || confirmationHeight === null)) {
+    throw new Error('confirmationHeight is required for TTL conversion (needed to determine block rate relative to PON fork)');
+  }
+  return oldSpec.termSeconds({ height: statesTerm ? confirmationHeight : 0 });
+}
+
+/**
+ * Convert v5-v8 contacts string array to v9 contacts object.
+ *
+ * v8 contacts: ["email@example.com"] or ["F_S_CONTACTS=https://storage..."]
+ * v9 contacts: { email: ["email@example.com"] } or { storageRef: "https://storage..." }
+ */
+// Sensible email regex matching what ajv-formats `email` would accept.
+// Catches obvious typos (gravy@@weiner.com, no @, no .) without trying to be
+// RFC 5322 perfect — the schema does the strict check at submission time.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function convertContacts(rawContacts) {
+  if (!rawContacts || rawContacts.length === 0) {
+    return { contacts: null };
+  }
+
+  // Check for F_S_CONTACTS storage reference. Tolerates legacy typos like
+  // "F_S_CONTACTS==https://..." (extra equals sign).
+  const fscRaw = rawContacts.find((c) => c && /^F_S_CONTACTS=/.test(c));
+  if (fscRaw) {
+    const m = fscRaw.match(/^F_S_CONTACTS=+(.+)$/);
+    const url = m ? m[1].trim() : '';
+    if (url.startsWith('https://storage.runonflux.io/v1/contacts/')) {
+      return { contacts: { storageRef: url } };
+    }
+    // Malformed — refuse to fall through to emails (the user clearly intended
+    // a storage ref). Caller emits a specific warning.
+    return { contacts: null, malformedStorageRef: fscRaw };
+  }
+
+  // Plain email addresses — filter out empties and malformed entries.
+  const candidates = rawContacts.filter((c) => c && c !== '' && !c.startsWith('F_S_CONTACTS'));
+  const valid = [];
+  const invalid = [];
+  for (const c of candidates) {
+    if (EMAIL_RE.test(c)) {
+      valid.push(c);
+    } else {
+      invalid.push(c);
+    }
+  }
+
+  if (valid.length > 0) {
+    const result = { contacts: { email: valid } };
+    if (invalid.length > 0) result.droppedEmails = invalid;
+    return result;
+  }
+
+  // No valid emails recovered
+  const result = { contacts: null };
+  if (invalid.length > 0) result.droppedEmails = invalid;
+  return result;
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/conversion/storageRefs.js
+/**
+ * Legacy Flux Storage references in an upgraded document, inlined.
+ *
+ * A v1-v8 spec may keep a component's environment or command in Flux Storage:
+ * an `F_S_ENV=<link>` environment entry, which the upgrade carries as
+ * `env.F_S_ENV`, or an `F_S_CMD=<link>` command item, kept as a literal argv
+ * item. v9 has no such convention, so the upgrade fetches each payload and
+ * writes its values into the document. Those values were kept off chain
+ * because they are secret, so a document that inlined any is private.
+ */
+
+const ENV_REF = 'F_S_ENV';
+const CMD_REF = 'F_S_CMD=';
+
+// A payload is an array of short strings: "KEY=value" for env, argv items for
+// cmd. The limits FluxOS applies when it installs the container.
+const MAX_ITEMS = 200;
+const MAX_ITEM_LENGTH = 5_000_000;
+
+function assertPayload(payload, label) {
+  if (!Array.isArray(payload) || payload.length >= MAX_ITEMS) {
+    throw new Error(`${label} from Flux Storage are invalid`);
+  }
+  for (const item of payload) {
+    if (typeof item !== 'string' || item.length > MAX_ITEM_LENGTH) {
+      throw new Error(`${label} from Flux Storage are invalid`);
+    }
+  }
+}
+
+function requireResolver(resolveStorageRef, name) {
+  if (typeof resolveStorageRef !== 'function') {
+    throw new Error(
+      `Component ${name} keeps its configuration in Flux Storage; upgrading it needs resolveStorageRef to fetch it`,
+    );
+  }
+}
+
+/**
+ * Inline every Flux Storage reference in a v9 component map, in place.
+ *
+ * An unreachable or malformed payload throws, so a draft is never missing its
+ * configuration or still carrying a reference.
+ *
+ * @param {Object} components - v9 components keyed by name, each with `env` and `cmd`
+ * @param {function(string): Promise<*>} [resolveStorageRef] - fetches a link's payload
+ * @returns {Promise<boolean>} whether any value was inlined
+ */
+async function inlineStorageRefs(components, resolveStorageRef) {
+  let inlined = false;
+  for (const [name, component] of Object.entries(components)) {
+    if (component.env && typeof component.env[ENV_REF] === 'string') {
+      requireResolver(resolveStorageRef, name);
+      // eslint-disable-next-line no-await-in-loop
+      const payload = await resolveStorageRef(component.env[ENV_REF]);
+      assertPayload(payload, `Environment parameters for component ${name}`);
+      delete component.env[ENV_REF];
+      for (const entry of payload) {
+        const idx = entry.indexOf('=');
+        if (idx > 0) component.env[entry.substring(0, idx).trim()] = entry.substring(idx + 1);
+      }
+      inlined = true;
+    }
+
+    const ref = Array.isArray(component.cmd)
+      ? component.cmd.find((item) => typeof item === 'string' && item.startsWith(CMD_REF))
+      : undefined;
+    if (ref) {
+      requireResolver(resolveStorageRef, name);
+      // eslint-disable-next-line no-await-in-loop
+      const payload = await resolveStorageRef(ref.slice(CMD_REF.length));
+      assertPayload(payload, `Commands for component ${name}`);
+      component.cmd = component.cmd.flatMap((item) => (item === ref ? payload : [item]));
+      inlined = true;
+    }
+  }
+  return inlined;
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/conversion/upgradeToV9.js
+
+
+
+/**
+ * The upgrade from a v1-v8 spec to a v9 document: each legacy version
+ * registers it as its upgrade, and `upgradeDraft()` reaches it from there.
+ *
+ * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - a readable v1-v8 spec
+ * @param {{confirmationHeight?: number, resolveStorageRef?: function(string): Promise<*>}} options
+ * @returns {Promise<{document: Object, warnings: string[], unresolvedRegions: Array<Object>, inlinedSecrets: boolean}>}
+ */
+async function upgradeToV9(spec, { confirmationHeight, resolveStorageRef }) {
+  const { spec: document, warnings, unresolvedRegions } = fromLegacy(spec, { confirmationHeight });
+  const inlinedSecrets = await inlineStorageRefs(document.components, resolveStorageRef);
+  return {
+    document, warnings, unresolvedRegions, inlinedSecrets,
+  };
+}
+
+
+/***/ }),
+
+/***/ 5816:
+/***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   hl: () => (/* binding */ V8_MESSAGE),
+/* harmony export */   sc: () => (/* binding */ LEGACY_MESSAGE)
+/* harmony export */ });
+/* unused harmony export AppEventLegacy */
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
+
+
+/** The envelope version a v1-v8 message is carried in. */
+const LEGACY_ENVELOPE_VERSION = 1;
+
+/**
+ * AppEventLegacy — an unsigned v1-v8 message (envelope version 1): what an
+ * owner signs to register or update an app. Signed, it is a
+ * SignedAppEventLegacy; paid for, a ConfirmedAppEventLegacy.
+ *
+ * The owner signs the type, the envelope version, the spec's canonical form
+ * and the timestamp as one text. A v1-v8 message has no `extend` flag: the
+ * term it buys is the spec's own `expire`.
+ */
+class AppEventLegacy {
+  #type;
+  #spec;
+  #timestamp;
+
+  /**
+   * @param {Object} fields
+   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
+   * @param {Object} fields.spec - a v1-v8 spec instance, cleartext or sealed
+   * @param {number} fields.timestamp - milliseconds since epoch
+   */
+  constructor({ type, spec, timestamp }) {
+    // A private v8 spec is sealed before its owner signs it, and the signature
+    // covers the sealed form; readable, it has no form this message may carry.
+    if (spec && spec.isEncrypted && !spec.sealed) {
+      throw new Error('AppEventLegacy: a private spec is signed sealed; build its message with appEventFor and a seal');
+    }
+    // A legacy message signs over the spec's canonical form, so a spec with
+    // none cannot be carried by one.
+    if (!spec || typeof spec.toCanonical !== 'function' || spec.toCanonical() == null) {
+      throw new Error('AppEventLegacy: this spec has no canonical form for a legacy message to sign over');
+    }
+    this.#type = type;
+    this.#spec = spec;
+    this.#timestamp = timestamp;
+    Object.freeze(this);
+  }
+
+  get type() { return this.#type; }
+  get version() { return LEGACY_ENVELOPE_VERSION; }
+  get spec() { return this.#spec; }
+  get timestamp() { return this.#timestamp; }
+
+  get isRegistration() { return this.#type === 'fluxappregister'; }
+  get isUpdate() { return this.#type === 'fluxappupdate'; }
+
+  /** The text the owner signs. */
+  get signaturePayload() {
+    return (0,_runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .buildSignaturePayload */ .rEw)(this.#type, LEGACY_ENVELOPE_VERSION, this.#spec.toCanonical(), this.#timestamp);
+  }
+
+  /**
+   * The message a node takes at its register or update door: this event with
+   * the owner's signature over `signaturePayload`, its spec in the canonical
+   * form the signature covers.
+   *
+   * @param {string} signature - the owner's signature, base64
+   * @returns {{type: string, version: number, appSpecification: Object,
+   *   timestamp: number, signature: string}}
+   */
+  submission(signature) {
+    (0,_runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .assertSignature */ .pDV)(signature, 'AppEventLegacy');
+    return {
+      type: this.#type,
+      version: LEGACY_ENVELOPE_VERSION,
+      appSpecification: this.#spec.toCanonical(),
+      timestamp: this.#timestamp,
+      signature,
+    };
+  }
+
+  /**
+   * What a node's verify route takes to check this message before it is
+   * signed: the spec, in the canonical form the signature will cover.
+   *
+   * @returns {Object}
+   */
+  verifyRequest() {
+    return this.#spec.toCanonical();
+  }
+}
+
+/**
+ * How a v1-v8 message is built: each legacy version registers it
+ * (FluxAppSpecBase.registerMessage). `build` takes a spec carried as it is,
+ * cleartext or sealed by its owner.
+ */
+const LEGACY_MESSAGE = Object.freeze({
+  build: ({ type, spec, timestamp }) => new AppEventLegacy({ type, spec, timestamp }),
+});
+
+/**
+ * How a v8 message is built: as a v1-v8 one, and a private v8 spec sealed to
+ * the node key under the enterprise key, its signature over the sealed form.
+ */
+const V8_MESSAGE = Object.freeze({
+  ...LEGACY_MESSAGE,
+  seal: async ({ type, spec, timestamp }, { provider }) => new AppEventLegacy({
+    type, spec: await spec.seal(provider), timestamp,
+  }),
+});
+
+
+/***/ }),
+
+/***/ 1768:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 
 // EXPORTS
 __nccwpck_require__.d(__webpack_exports__, {
   uZ: () => (/* reexport */ RegisteredSpec),
-  rG: () => (/* reexport */ appEventFor),
   lH: () => (/* reexport */ deserializeSpec)
 });
 
-// UNUSED EXPORTS: APPLIED, ARCANE_ATTEST_DOMAIN, ARCANE_ATTEST_PURPOSE, AppComponentFlat, AppComponentV4, AppComponentV5, AppComponentV6, AppComponentV7, AppComponentV8, AppDecision, AppDecisions, AppEvent, AppEventLegacy, AppMessage, AppMessages, AppRegistry, COMPONENT_RESOURCE_FIELDS, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR, CONTENTS_FIELDS, CanonicalInvariantError, ConfirmedAppEvent, ConfirmedAppEventLegacy, ContentManifest, ContentManifests, CryptoProvider, DECISION_FIELDS, DeploymentComponent, DeploymentSpec, FORWARDED_FOR_MAX, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8, HOSTED_DERIVED_FIELDS, HOSTED_FIELDS, HOSTED_LEGACY_FIELDS, HostedInstance, HostedInstances, INGRESS_ATTEST_DOMAIN, INGRESS_SEAL_ALG, INGRESS_SEAL_VERSION, IngressAttestation, InstanceResourceStore, InstanceResources, LABEL_KEYS, LABEL_NAMESPACE, LEGACY_LABEL_KEYS, LEGACY_PRIMARY_SOURCE, MANIFEST_RECORD_FIELDS, MESSAGE_DERIVED_FIELDS, NAME_HOLD_SECONDS, OpenedSpec, PAYMENT_FIELDS, PAYMENT_WINDOW_MS, POOL_FIELDS, REFUSED, REGISTRATION, REGISTRY_DERIVED_FIELDS, RESOURCES_DERIVED_FIELDS, RESOURCES_DOCUMENT_FIELDS, RULE_VERSION, SEAL_PURPOSE, SECP256K1_HALF_N, SECP256K1_N, SIGNED_AHEAD_MS, SealedSpecBase, SealedSpecV8, SealedSpecV9, SignedAppEvent, SignedAppEventLegacy, StorageProvider, TLS_CERT_FILE, TLS_KEY_FILE, UPDATE, USER_AGENT_MAX, VIEW_MECHANISM, ValidationError, assertBindsAad, assertCanonicalRS, assertScalarsInRange, assertSealedEnvelope, assertUpdateInvariants, authorizeAppEvent, buildArcaneAttestMessage, buildArcaneAttestPayload, buildIngressAttestMessage, computeMessageHash, computeMessageHashV2, convertGeolocation, decideName, decodeEthV, decodeP2pkhHeader, envelopeHash, ethRecoveryId, fitResources, fromLegacy, hostTlsDir, identityLabels, isCanonicalSignature, nobleCurve, openIngressNote, parseContainerData, priceMoment, queryMatches, readAppPayment, readLabel, recoverBtcAddress, recoverEthAddress, recoverEventSigners, recoverSigners, replacedMessage, requiresBackendTls, seal, sealForStorage, sealIngressNote, shutdownBudgetLabels, signerAddress, unseal, verifierFromRecovered, verifyBtcMessage, verifyEthMessage, verifySignature
+// UNUSED EXPORTS: APPLIED, ARCANE_ATTEST_DOMAIN, ARCANE_ATTEST_PURPOSE, AppComponentFlat, AppComponentV4, AppComponentV5, AppComponentV6, AppComponentV7, AppComponentV8, AppDecision, AppDecisions, AppEventLegacy, AppMessage, AppMessages, AppRegistry, COMPONENT_RESOURCE_FIELDS, CONTAINER_CERT_PATH, CONTAINER_KEY_PATH, CONTAINER_TLS_DIR, CONTENTS_FIELDS, CanonicalInvariantError, ConfirmedAppEvent, ConfirmedAppEventLegacy, ContentManifest, ContentManifests, CryptoProvider, DECISION_FIELDS, DeploymentComponent, DeploymentSpec, FORWARDED_FOR_MAX, FluxAppSpecV1, FluxAppSpecV2, FluxAppSpecV3, FluxAppSpecV4, FluxAppSpecV5, FluxAppSpecV6, FluxAppSpecV7, FluxAppSpecV8, HOSTED_DERIVED_FIELDS, HOSTED_FIELDS, HOSTED_LEGACY_FIELDS, HostedInstance, HostedInstances, INGRESS_ATTEST_DOMAIN, INGRESS_SEAL_ALG, INGRESS_SEAL_VERSION, IngressAttestation, InstanceResourceStore, InstanceResources, LABEL_KEYS, LABEL_NAMESPACE, LEGACY_LABEL_KEYS, LEGACY_PRIMARY_SOURCE, MANIFEST_RECORD_FIELDS, MESSAGE_DERIVED_FIELDS, NAME_HOLD_SECONDS, OpenedSpec, PAYMENT_FIELDS, PAYMENT_WINDOW_MS, POOL_FIELDS, REFUSED, REGISTRATION, REGISTRY_DERIVED_FIELDS, RESOURCES_DERIVED_FIELDS, RESOURCES_DOCUMENT_FIELDS, RULE_VERSION, SEAL_PURPOSE, SECP256K1_HALF_N, SECP256K1_N, SIGNED_AHEAD_MS, SealedSpecBase, SealedSpecV8, SealedSpecV9, SignedAppEvent, SignedAppEventLegacy, StorageProvider, TLS_CERT_FILE, TLS_KEY_FILE, UPDATE, USER_AGENT_MAX, VIEW_MECHANISM, ValidationError, assertBindsAad, assertCanonicalRS, assertScalarsInRange, assertSealedEnvelope, assertUpdateInvariants, authorizeAppEvent, buildArcaneAttestMessage, buildArcaneAttestPayload, buildIngressAttestMessage, computeMessageHash, computeMessageHashV2, convertGeolocation, decideName, decodeEthV, decodeP2pkhHeader, envelopeHash, ethRecoveryId, fitResources, hostTlsDir, identityLabels, isCanonicalSignature, nobleCurve, openIngressNote, parseContainerData, priceMoment, queryMatches, readAppPayment, readLabel, recoverBtcAddress, recoverEthAddress, recoverEventSigners, recoverSigners, replacedMessage, requiresBackendTls, seal, sealForStorage, sealIngressNote, shutdownBudgetLabels, signerAddress, unseal, verifierFromRecovered, verifyBtcMessage, verifyEthMessage, verifySignature
 
-// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 92 modules
-var src = __nccwpck_require__(2928);
+// EXTERNAL MODULE: ../flux-spec/packages/spec/src/index.js + 97 modules
+var src = __nccwpck_require__(7232);
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/component/legacyPorts.js
 var legacyPorts = __nccwpck_require__(6322);
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/component/LegacyComponentPersistentStorage.js
@@ -76350,7 +77257,13 @@ var resourceValidation = __nccwpck_require__(1732);
 var mountValidation = __nccwpck_require__(3333);
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/legacy/cancellation.js
 var cancellation = __nccwpck_require__(7792);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/upgradeToV9.js + 2 modules
+var upgradeToV9 = __nccwpck_require__(7289);
+// EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/event/AppEventLegacy.js
+var AppEventLegacy = __nccwpck_require__(5816);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV1.js
+
+
 
 
 
@@ -76636,8 +77549,12 @@ class FluxAppSpecV1 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV1);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV1.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV1.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV2.js
+
+
 
 
 
@@ -76934,8 +77851,12 @@ class FluxAppSpecV2 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV2);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV2.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV2.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV3.js
+
+
 
 
 
@@ -77243,10 +78164,14 @@ class FluxAppSpecV3 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV3);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV3.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV3.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/component/composeContext.js
 var composeContext = __nccwpck_require__(2060);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV4.js
+
+
 
 
 
@@ -77434,10 +78359,14 @@ class FluxAppSpecV4 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV4);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV4.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV4.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/geolocation.js + 2 modules
 var geolocation = __nccwpck_require__(6861);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV5.js
+
+
 
 
 
@@ -77666,8 +78595,12 @@ class FluxAppSpecV5 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV5);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV5.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV5.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV6.js
+
+
 
 
 
@@ -77906,10 +78839,14 @@ class FluxAppSpecV6 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV6);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV6.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV6.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/nodes.js
 var nodes = __nccwpck_require__(1245);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV7.js
+
+
 
 
 
@@ -78210,6 +79147,8 @@ class FluxAppSpecV7 extends src/* FluxAppSpecBase */.vmA {
 }
 
 src/* FluxAppSpecBase */.vmA.registerVersion(FluxAppSpecV7);
+src/* FluxAppSpecBase */.vmA.registerUpgrade(FluxAppSpecV7.specVersion, upgradeToV9/* upgradeToV9 */.L);
+src/* FluxAppSpecBase */.vmA.registerMessage(FluxAppSpecV7.specVersion, AppEventLegacy/* LEGACY_MESSAGE */.sc);
 
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/spec/FluxAppSpecV8.js
 var FluxAppSpecV8 = __nccwpck_require__(3012);
@@ -78301,585 +79240,6 @@ function assertUpdateInvariants(priorSpec, newSpec) {
 
 // EXTERNAL MODULE: ../flux-spec/packages/spec-backend/src/conversion/containerData.js + 1 modules
 var containerData = __nccwpck_require__(1743);
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/conversion/fromLegacy.js
-
-
-
-
-
-/** v9 keys both components and dependency targets by this name rule. */
-function toV9Name(name) {
-  return String(name).toLowerCase()
-    .replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
-}
-
-/** v9 `dependencies` maxProperties. Most on chain is 2. */
-const MAX_V9_DEPENDENCIES = 5;
-
-/**
- * Convert a v1-v8 spec (as a legacy class instance) to a v9 CanonicalSpec.
- *
- * The result gets signed fresh by the user — this is for the appconvert endpoint.
- * Only operates on cleartext specs. Encrypted specs must be decrypted first.
- *
- * @param {import('@runonflux/flux-spec').FluxAppSpecBase} oldSpec - A legacy spec class instance (v1-v8)
- * @param {{ confirmationHeight?: number }} options - confirmationHeight: blockchain height when this spec was last confirmed (needed for TTL conversion)
- * @returns {{ spec: Object, warnings: string[], unresolvedRegions: Array<{entry: string, list: 'allow'|'deny', country?: string, region?: string}> }}
- *   v9 canonical spec blob, warnings, and any region name the vocabulary could
- *   not spell. An unresolved region is ABSENT from the returned placement — it
- *   is never widened to its country — so a caller that ignores
- *   `unresolvedRegions` would hand the owner a draft to sign that quietly drops
- *   a pin they are still paying for. Treat a non-empty list as "this draft is
- *   not complete yet", the same way a missing required field is treated.
- * @throws {Error} on hard failures (v7 secrets, unresolvable storage refs)
- */
-function fromLegacy(oldSpec, options = {}) {
-  const version = oldSpec.version;
-  if (version >= 9) {
-    throw new Error(`fromLegacy() only converts v1-v8 specs, got v${version}`);
-  }
-
-  const warnings = [];
-
-  const unresolvedRegions = [];
-
-  // ── Hard failure checks ──────────────────────────────────────────────
-
-  // v7 with non-empty secrets cannot be auto-converted
-  if (version === 7) {
-    for (const comp of Object.values(oldSpec.components)) {
-      const rawSecrets = comp._field('_secrets');
-      if (rawSecrets && rawSecrets !== '') {
-        throw new Error(
-          'v7 apps with encrypted secrets cannot be auto-converted. Manual re-registration required.',
-        );
-      }
-    }
-  }
-
-  // ── Nodes warning ────────────────────────────────────────────────────
-
-  if (version >= 7) {
-    const nodes = oldSpec.nodes;
-    if (nodes && nodes.length > 0) {
-      warnings.push(
-        `Node whitelist [${nodes.map((n) => `'${n}'`).join(', ')}] removed. Use geolocation for placement preferences.`,
-      );
-    }
-  }
-
-  // ── Build component names list (for cross-component mount resolution) ──
-  // v9 component names follow the app-name rule: lowercase alphanumeric with
-  // internal hyphens. Legacy names may carry uppercase (56 production cases like
-  // DiBiFetch, Minecraft) or, in principle, '_'/'.'; lowercase them and replace
-  // any disallowed char with '-', warning on each transform.
-
-  const componentEntries = Object.entries(oldSpec.components);
-  const v9Names = componentEntries.map(([name]) => {
-    const lower = name.toLowerCase();
-    if (lower !== name) {
-      warnings.push(
-        `${name}: component name lowercased to "${lower}" (v9 requires lowercase)`,
-      );
-    }
-    const sanitized = toV9Name(lower);
-    if (sanitized !== lower) {
-      warnings.push(
-        `${lower}: component name sanitized to "${sanitized}" (v9 allows lowercase alphanumeric and internal hyphens only)`,
-      );
-    }
-    return sanitized;
-  });
-
-  // Two legacy names can arrive here distinct and leave identical: v9 keys
-  // components by name, so the second overwrites the first and the draft comes
-  // out a container short. The owner then signs a spec missing one, and the only
-  // warning above says a name was lowercased.
-  //
-  // Refused rather than disambiguated. A component's name is not private to it —
-  // cross-component mounts and the loadBalancing map both reach for it — so
-  // renaming one to `web-2` silently changes what those point at, and only the
-  // owner knows which container is which. That is the same answer this function
-  // already gives a v7 spec with encrypted secrets: some legacy apps have no
-  // faithful v9 form, and saying so beats inventing one.
-  //
-  // Keyed on the SANITIZED name, not the lowercased one: the character
-  // replacement collides too, so `web_1` and `web.1` both arrive as `web-1`.
-  //
-  // Zero on chain, measured over 71,914 components in 60,218 cleartext composes
-  // and the 5,433 opened from sealed specs on a node — at every fold: exact,
-  // case, and sanitized.
-  const byV9Name = new Map();
-  for (let i = 0; i < v9Names.length; i += 1) {
-    const taken = byV9Name.get(v9Names[i]);
-    if (taken !== undefined) {
-      throw new Error(
-        `Components "${taken}" and "${componentEntries[i][0]}" both become "${v9Names[i]}" in v9, `
-        + 'which keys components by name. Rename one before converting.',
-      );
-    }
-    byV9Name.set(v9Names[i], componentEntries[i][0]);
-  }
-
-  // ── Convert each component ───────────────────────────────────────────
-
-  // A component whose name changes continues the legacy one by renamedFrom, so
-  // the update keeps its container and its data.
-  const components = {};
-  for (let i = 0; i < componentEntries.length; i++) {
-    const [legacyName, comp] = componentEntries[i];
-    const converted = convertComponent(v9Names[i], comp, v9Names);
-    if (v9Names[i] !== legacyName) {
-      converted.component.renamedFrom = legacyName;
-      warnings.push(`${legacyName}: continued as "${v9Names[i]}" by renamedFrom "${legacyName}", keeping its data`);
-    }
-    components[v9Names[i]] = converted.component;
-    warnings.push(...converted.warnings);
-  }
-
-  // ── Convert spec-level fields ────────────────────────────────────────
-
-  // Placement — geolocation
-  let geoAllow = null;
-  let geoDeny = null;
-  if (version >= 5) {
-    // The getter, not `_field`. Every version that reaches here (v5+) defines
-    // `get geolocation()` as exactly this read, so the value is identical — but
-    // asking through the front door is what lets an OpenedSpec be
-    // converted directly. That wrapper delegates the whole public surface and
-    // deliberately withholds the internals, so one reach underneath it was the
-    // only thing forcing callers to unwrap `.spec` to convert an encrypted app.
-    // Components are still read through `_field`: their legacy raw values
-    // (`_hdd`, `_ports`, `_secrets`) have no public equivalent, and components
-    // pass through the wrapper unchanged.
-    const rawGeo = oldSpec.geolocation || [];
-    if (rawGeo.length > 0) {
-      const geoResult = convertGeolocation(rawGeo);
-      geoAllow = geoResult.geoAllow;
-      geoDeny = geoResult.geoDeny;
-      warnings.push(...geoResult.warnings);
-      // Reported, not thrown, and not widened either. Convert is a draft
-      // generator: a gap the owner can fix comes back ON the draft for them to
-      // complete, and this is one of those — they are the only party who knows
-      // which region they meant. What it must not do is convert the pin to the
-      // whole country, because the draft is what gets signed and by then the
-      // spec would no longer disagree with the warning attached to it. So the
-      // entry is absent from the draft and named here, and the caller is
-      // expected to refuse to call the draft complete until it is resolved.
-      unresolvedRegions.push(...geoResult.unresolved);
-    }
-  }
-
-  // Contacts
-  let contacts = null;
-  if (version >= 5) {
-    const rawContacts = oldSpec.contacts || [];
-    if (rawContacts.length > 0) {
-      const result = convertContacts(rawContacts);
-      contacts = result.contacts;
-      if (result.malformedStorageRef) {
-        warnings.push(
-          `contacts: malformed F_S_CONTACTS entry "${result.malformedStorageRef}" — dropped. Add valid contacts before signing.`,
-        );
-      }
-      if (result.droppedEmails && result.droppedEmails.length > 0) {
-        warnings.push(
-          `contacts: dropped ${result.droppedEmails.length} malformed email(s): ${result.droppedEmails.map((e) => `"${e}"`).join(', ')}`,
-        );
-      }
-    }
-  }
-  if (contacts === null) {
-    warnings.push(
-      'contacts: legacy spec has no usable contacts; contacts is required in v9. Add contacts before signing.',
-    );
-  }
-
-  // The legacy term in seconds, clamped to v9's valid range (86400–31536000).
-  // Legacy "1 year" expires slightly exceed v9's clean 365-day definition.
-  const rawTtl = termSecondsOf(oldSpec, options.confirmationHeight);
-  const MAX_TTL = 31536000; // 1 year — must match v9 schema
-  const MIN_TTL = 86400;    // 1 day — must match v9 schema
-  let ttl = rawTtl;
-  if (rawTtl > MAX_TTL) {
-    warnings.push(
-      `ttl: legacy expire of ${oldSpec.expire} blocks converts to ${rawTtl}s (${(rawTtl / 86400).toFixed(1)} days); clamped to ${MAX_TTL}s (365 days)`,
-    );
-    ttl = MAX_TTL;
-  } else if (rawTtl !== 0 && rawTtl < MIN_TTL) {
-    warnings.push(
-      `ttl: legacy expire of ${oldSpec.expire} blocks converts to ${rawTtl}s (under 1 day); clamped to ${MIN_TTL}s (1 day)`,
-    );
-    ttl = MIN_TTL;
-  }
-
-  // App name — v9 requires lowercase
-  let appName = oldSpec.name;
-  const lowerName = appName.toLowerCase();
-  if (lowerName !== appName) {
-    warnings.push(
-      `app name "${appName}" lowercased to "${lowerName}" (v9 requires lowercase)`,
-    );
-    appName = lowerName;
-  }
-
-  const v9Spec = {
-    version: 9,
-    name: appName,
-    description: oldSpec.description,
-    owner: oldSpec.owner,
-    components,
-    instances: oldSpec.instances,
-    ttl,
-  };
-
-  // Placement — only include if non-default values exist
-  const staticIp = oldSpec.staticip || false;
-  const dataCenter = oldSpec.datacenter || false;
-  if (staticIp || dataCenter || geoAllow || geoDeny) {
-    const placement = {};
-    if (staticIp) placement.staticIp = true;
-    if (dataCenter) placement.dataCenter = true;
-    if (geoAllow) placement.geoAllow = geoAllow;
-    if (geoDeny) placement.geoDeny = geoDeny;
-    v9Spec.placement = placement;
-  }
-
-  // contacts is required in v9. Only include the field when we have real
-  // data — when omitted, the submission schema reports "Required" cleanly,
-  // signalling that the user must add contacts before signing.
-  if (contacts !== null) {
-    v9Spec.contacts = contacts;
-  }
-
-  // ── The three settings v8 keeps in free text ─────────────────────────
-  //
-  // v8 has no fields for inter-app linking, dependency-only life, or a graceful
-  // stop window, so owners write them as tokens in description text and the v8
-  // classes parse them — each already returning v9's exact shape, because they
-  // were written as transition shims for this conversion. It then copied the
-  // description and emitted none of them, so an owner signed a draft that had
-  // silently lost all three. Live on chain: 494 messages carry networkWith
-  // across 244 apps, 35 carry dependencyOnly, and 337 components carry
-  // gracefulShutdownSec.
-  //
-  // The component token is picked up in convertComponent; these two are
-  // app-level.
-  if (version === 8) {
-    const activation = oldSpec.activation;
-    if (activation) v9Spec.activation = activation;
-
-    const edges = oldSpec.dependencyEntries();
-    if (edges.length > 0) {
-      // Keyed by app name, under the same rule v9 keys components by — so a
-      // target is transformed the way its own app name will be when IT is
-      // converted, or the edge would point at a name that never exists. Zero of
-      // the 494 need it today; the transform is here so the edge and the target
-      // cannot drift apart if one ever does.
-      const dependencies = {};
-      for (const [target, edge] of edges) {
-        const key = toV9Name(target);
-        if (!key) {
-          warnings.push(
-            `dependencies: target "${target}" has no valid v9 name and the edge was dropped.`,
-          );
-          continue;
-        }
-        if (key !== target) {
-          warnings.push(`dependencies: target "${target}" lowercased to "${key}" (v9 requires lowercase)`);
-        }
-        if (dependencies[key]) {
-          throw new Error(
-            `Dependency targets "${dependencies[key].from}" and "${target}" both become "${key}" in v9, `
-            + 'which keys dependencies by app name. The tokens must be corrected before converting.',
-          );
-        }
-        dependencies[key] = { ...edge, from: target };
-      }
-      for (const key of Object.keys(dependencies)) delete dependencies[key].from;
-
-      const count = Object.keys(dependencies).length;
-      if (count > MAX_V9_DEPENDENCIES) {
-        throw new Error(
-          `This app links to ${count} apps, and v9 allows at most ${MAX_V9_DEPENDENCIES}. `
-          + 'Reduce the networkWith list before converting.',
-        );
-      }
-      if (count > 0) {
-        v9Spec.dependencies = dependencies;
-        // Populated and flagged rather than dropped. Losing a setting without
-        // saying so is the defect; a draft the network may not accept yet is a
-        // thing the owner can see and decide about.
-        warnings.push(
-          'dependencies: converted from the networkWith token. Inter-app dependencies are '
-          + 'feature-gated and may be refused until the relationship resolver ships.',
-        );
-      }
-    }
-  }
-
-  return { spec: v9Spec, warnings, unresolvedRegions };
-}
-
-/**
- * Convert a single legacy component to v9 format.
- */
-function convertComponent(name, comp, composeNames) {
-  const warnings = [];
-
-  const rawContainerData = comp._field('_containerData') || '';
-  const hdd = comp._field('_hdd');
-  // Strict parse: self- and forward-references throw here, so conversion of a
-  // spec the production network rejects fails the same way instead of being
-  // quietly repaired into something the owner never wrote.
-  const parsed = parseContainerData(
-    rawContainerData, hdd, composeNames, composeNames.indexOf(name),
-  );
-  warnings.push(...parsed.warnings);
-
-  // Convert ports
-  const ports = {};
-  const loadBalancing = {};
-
-  const version = comp._field('_version');
-  if (version === 1) {
-    // v1: singular port/containerPort
-    const hp = comp._field('_port');
-    const cp = comp._field('_containerPort');
-    if (hp !== undefined && cp !== undefined) {
-      ports[`tcp_${hp}`] = { containerPort: cp, hostPort: hp };
-    }
-  } else {
-    // v2-v8: parallel arrays
-    const rawPorts = comp._field('_ports') || [];
-    const rawCPorts = comp._field('_containerPorts') || [];
-    const rawDomains = comp._field('_domains') || [];
-
-    // Dedupe domains across ports — in v9 a domain maps a host-header ACL to
-    // exactly one backend, so the same domain on multiple ports is invalid.
-    // Legacy specs sometimes list the same domain for every port (positional
-    // array padding); keep it only on the first port that requested it and
-    // warn about the rest.
-    const seenDomains = new Map(); // domain → first port name
-
-    for (let i = 0; i < rawPorts.length; i++) {
-      const hp = Number(rawPorts[i]);
-      const cp = Number(rawCPorts[i]);
-      // Named for the HOST port: two host ports may publish one container
-      // port, and a name taken from the container port would give them one
-      // v9 entry and drop a port the owner is paying for.
-      const portName = `tcp_${hp}`;
-      ports[portName] = { containerPort: cp, hostPort: hp };
-
-      // Every port is routed to its platform FQDN; a non-empty domain adds the
-      // owner's custom domain on top. A legacy port can pack several domains into one
-      // comma-separated string, so split it first. A domain repeated across ports maps
-      // to a single backend in v9, so keep it on the first port that requested it and
-      // warn about the rest — that port still routes, just without the duplicate.
-      const customDomains = [];
-      for (const domain of customDomainsFromLegacy(rawDomains[i]) ?? []) {
-        if (seenDomains.has(domain)) {
-          warnings.push(
-            `${name}: domain "${domain}" already used on port ${seenDomains.get(domain)}; dropping duplicate on port ${portName}`,
-          );
-        } else {
-          seenDomains.set(domain, portName);
-          customDomains.push(domain);
-        }
-      }
-      loadBalancing[portName] = {
-        provider: 'haproxy',
-        mode: 'http',
-        // null, not [], when the port ends up with no custom domain — dropping every
-        // domain as a duplicate lands here too, not just an absent legacy value.
-        customDomains: customDomains.length > 0 ? customDomains : null,
-        managedCertificates: true,
-      };
-    }
-  }
-
-  // Legacy ports are converted as TCP only. If the app needs UDP,
-  // the user must edit port entries before signing.
-  if (Object.keys(ports).length > 0) {
-    warnings.push(
-      `${name}: ports converted as TCP only. If your app requires UDP, edit port entries before signing.`,
-    );
-  }
-
-  // Convert env — strip keys v9 refuses as a variable name
-  const ENV_KEY = new RegExp(FluxAppSpecV9.submissionSchema.$defs.envKeyName.pattern);
-  const rawEnvKey = version <= 3 ? '_enviromentParameters' : '_environmentParameters';
-  const rawEnv = comp._field(rawEnvKey) || [];
-  const env = {};
-  for (const entry of rawEnv) {
-    const idx = entry.indexOf('=');
-    if (idx > 0) {
-      const key = entry.substring(0, idx).trim();
-      const value = entry.substring(idx + 1);
-      if (ENV_KEY.test(key)) {
-        env[key] = value;
-      } else {
-        warnings.push(
-          `${name}: dropped invalid env key "${key}" (a v9 variable name is a letter or underscore, then letters, digits, underscores, dots and hyphens)`,
-        );
-      }
-    }
-  }
-
-  let memory = comp.memory;
-
-  // Clamp per-component resources to v9's max (derived from NodeTierV9).
-  // Legacy v1-v8 had no per-component caps; v9 does.
-  const { cpu: MAX_CPU, memoryMb: MAX_MEMORY } = NodeTierV9.maxAppResources();
-  let cpu = comp.cpu;
-  if (cpu > MAX_CPU) {
-    warnings.push(
-      `${name}: cpu ${cpu} exceeds v9 maximum ${MAX_CPU}; clamped`,
-    );
-    cpu = MAX_CPU;
-  }
-  if (memory > MAX_MEMORY) {
-    warnings.push(
-      `${name}: memory ${memory}MB exceeds v9 maximum ${MAX_MEMORY}MB; clamped`,
-    );
-    memory = MAX_MEMORY;
-  }
-
-  // Build sparse component — only include non-default fields
-  const v9Comp = {
-    name,
-    image: comp.image,
-    cpu,
-    memory,
-    rootFsGb: parsed.persistentStorage.rootFsGb,
-    persistentStorage: sparsePersistentStorage(parsed.persistentStorage),
-  };
-
-  // Optional fields — only include when non-default
-  const rawDesc = comp.description;
-  if (rawDesc && rawDesc !== '') v9Comp.description = rawDesc;
-  const rawImageAuth = comp.imageAuth;
-  if (rawImageAuth && rawImageAuth !== '') v9Comp.imageAuth = rawImageAuth;
-  // The third free-text token. v8 has no field for a graceful-stop window, so
-  // an owner writes `gracefulShutdownSec:<n>` into the component description and
-  // AppComponentV8 parses it onto v9's shape; the conversion copied the
-  // description and dropped the setting, so a live app lost its drain window
-  // under v9's daemon-driven stop and nothing said so. 337 components on chain
-  // carry it — all inside sealed specs, so only the decrypted conversion path
-  // ever sees one, which is why a plaintext scan reports none.
-  const shutdown = comp.shutdown;
-  if (shutdown) v9Comp.shutdown = shutdown.serialize();
-  // The node gives every legacy container swap — `MemorySwap` is ram plus a
-  // fixed allowance on all of them — and v9 makes that an owner-declared
-  // field defaulting to 0. Omitted, the draft describes an app with less than
-  // the one it converts, and the storage difference reads as a full update
-  // rather than a version change. v9 bills reserved host disk, so carrying it
-  // moves the price slightly; the alternative is a spec that is not the app.
-  if (comp.swapGb) v9Comp.swapGb = comp.swapGb;
-  if (Object.keys(ports).length > 0) v9Comp.ports = ports;
-  if (Object.keys(loadBalancing).length > 0) v9Comp.loadBalancing = loadBalancing;
-  if (Object.keys(env).length > 0) v9Comp.env = env;
-  if (comp.cmd && comp.cmd.length > 0) v9Comp.cmd = comp.cmd;
-
-  return { component: v9Comp, warnings };
-}
-
-/**
- * Strip default values from persistentStorage for sparse output.
- */
-function sparsePersistentStorage(ps) {
-  const sparse = {
-    sizeGb: ps.sizeGb,
-    mounts: ps.mounts,
-  };
-  if (ps.crossComponentMounts && Object.keys(ps.crossComponentMounts).length > 0) {
-    sparse.crossComponentMounts = ps.crossComponentMounts;
-  }
-  if (ps.sync && ps.sync.mode !== 'none') {
-    const sync = { mode: ps.sync.mode };
-    if (ps.sync.exclude && ps.sync.exclude.length > 0) {
-      sync.exclude = ps.sync.exclude;
-    }
-    sparse.sync = sync;
-  }
-  return sparse;
-}
-
-/**
- * The legacy app's term in seconds: the spec's own `termSeconds`, which is the
- * wall-clock time its `expire` blocks (or the default lifetime) cover from the
- * height it was confirmed at, across every block-rate change.
- *
- * The default lifetime is the same length at every height, its block count
- * scaling with the block rate, so a spec stating no `expire` converts without
- * a height.
- *
- * @param {import('@runonflux/flux-spec').FluxAppSpecBase} oldSpec
- * @param {number|undefined} confirmationHeight - height the spec was last confirmed at
- * @returns {number} seconds
- */
-function termSecondsOf(oldSpec, confirmationHeight) {
-  const statesTerm = oldSpec.expire !== undefined && oldSpec.expire !== null;
-  if (statesTerm && (confirmationHeight === undefined || confirmationHeight === null)) {
-    throw new Error('confirmationHeight is required for TTL conversion (needed to determine block rate relative to PON fork)');
-  }
-  return oldSpec.termSeconds({ height: statesTerm ? confirmationHeight : 0 });
-}
-
-/**
- * Convert v5-v8 contacts string array to v9 contacts object.
- *
- * v8 contacts: ["email@example.com"] or ["F_S_CONTACTS=https://storage..."]
- * v9 contacts: { email: ["email@example.com"] } or { storageRef: "https://storage..." }
- */
-// Sensible email regex matching what ajv-formats `email` would accept.
-// Catches obvious typos (gravy@@weiner.com, no @, no .) without trying to be
-// RFC 5322 perfect — the schema does the strict check at submission time.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function convertContacts(rawContacts) {
-  if (!rawContacts || rawContacts.length === 0) {
-    return { contacts: null };
-  }
-
-  // Check for F_S_CONTACTS storage reference. Tolerates legacy typos like
-  // "F_S_CONTACTS==https://..." (extra equals sign).
-  const fscRaw = rawContacts.find((c) => c && /^F_S_CONTACTS=/.test(c));
-  if (fscRaw) {
-    const m = fscRaw.match(/^F_S_CONTACTS=+(.+)$/);
-    const url = m ? m[1].trim() : '';
-    if (url.startsWith('https://storage.runonflux.io/v1/contacts/')) {
-      return { contacts: { storageRef: url } };
-    }
-    // Malformed — refuse to fall through to emails (the user clearly intended
-    // a storage ref). Caller emits a specific warning.
-    return { contacts: null, malformedStorageRef: fscRaw };
-  }
-
-  // Plain email addresses — filter out empties and malformed entries.
-  const candidates = rawContacts.filter((c) => c && c !== '' && !c.startsWith('F_S_CONTACTS'));
-  const valid = [];
-  const invalid = [];
-  for (const c of candidates) {
-    if (EMAIL_RE.test(c)) {
-      valid.push(c);
-    } else {
-      invalid.push(c);
-    }
-  }
-
-  if (valid.length > 0) {
-    const result = { contacts: { email: valid } };
-    if (invalid.length > 0) result.droppedEmails = invalid;
-    return result;
-  }
-
-  // No valid emails recovered
-  const result = { contacts: null };
-  if (invalid.length > 0) result.droppedEmails = invalid;
-  return result;
-}
-
 // EXTERNAL MODULE: external "crypto"
 var external_crypto_ = __nccwpck_require__(6982);
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/signature/canonical.js
@@ -79247,83 +79607,6 @@ function computeMessageHashV2(type, appEventVersion, contentHash, timestamp, ext
 var sha2 = __nccwpck_require__(3354);
 // EXTERNAL MODULE: ../flux-spec/node_modules/@noble/hashes/utils.js
 var utils = __nccwpck_require__(31);
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/signature/digest.js
-
-
-/**
- * A SHA-256 digest as this library writes it: 64 lowercase hex characters.
- *
- * `FluxAppSpecBase.contentHash()` and `envelopeHash()` both produce exactly
- * this, and everything that concatenates digests without a separator — the
- * attestation payload, the v2 signature payload — depends on the width and the
- * alphabet being fixed. One definition, so the producers and every checker
- * agree by construction.
- */
-const DIGEST_HEX = /^[0-9a-f]{64}$/;
-
-/** @returns {boolean} */
-function isDigest(value) {
-  return typeof value === 'string' && DIGEST_HEX.test(value);
-}
-
-/**
- * Refuse a non-digest where the caller is library code. A TypeError, because a
- * builder handed something that is not a digest is our bug, not the sender's.
- *
- * @param {*} value
- * @param {string} name - what the caller called it, for the message
- */
-function assertDigest(value, name) {
-  if (!isDigest(value)) {
-    throw new TypeError(`${name} must be a 64-character lowercase hex SHA-256 digest`);
-  }
-}
-
-/**
- * Refuse a non-digest `contentHash` where the value arrived on the wire. A
- * ValidationError, because a message whose hash is missing or malformed is the
- * sender's fault and the consumer's answer is to reject it, not to alarm.
- *
- * Why the event classes need this at all: a v2 signature payload is
- * `type + version + contentHash + timestamp + extend`, built by string
- * concatenation, so an event whose hash is null signs the literal text "null".
- * For a cleartext spec the constructor's reconcile already refused a WRONG
- * hash; for a sealed spec that reconcile is deferred to after decrypt, and
- * nothing refused an absent one.
- *
- * Three codes for three shapes, so the failure says which. Identity is
- * (code, path), so `MISSING_FIELD` at ['contentHash'] is one failure however
- * many classes raise it.
- *
- * @param {*} value
- */
-function assertContentHashDigest(value) {
-  if (value === undefined || value === null) {
-    throw new src/* ValidationError */.yI4([{
-      path: ['contentHash'],
-      code: src/* CODES */.Lpk.MISSING_FIELD,
-      message: 'contentHash is missing',
-    }]);
-  }
-  if (typeof value !== 'string') {
-    throw new src/* ValidationError */.yI4([{
-      path: ['contentHash'],
-      code: src/* CODES */.Lpk.WRONG_TYPE,
-      message: 'contentHash must be a string',
-      meta: { expected: 'string', actual: typeof value },
-    }]);
-  }
-  if (!DIGEST_HEX.test(value)) {
-    throw new src/* ValidationError */.yI4([{
-      path: ['contentHash'],
-      code: src/* CODES */.Lpk.INVALID_VALUE,
-      message: 'contentHash must be a 64-character lowercase hex SHA-256 digest',
-      meta: { expectedLength: 64, expectedPattern: DIGEST_HEX.source, length: value.length },
-      value,
-    }]);
-  }
-}
-
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/signature/arcaneAttestation.js
 /**
  * Arcane attestation — the message a genuine node's secure backend signs to
@@ -79374,7 +79657,6 @@ function assertContentHashDigest(value) {
 
 
 
-
 /**
  * Public domain separator for the `app` attestation purpose. The signer
  * prepends it server-side; verifiers rebuild it. Only the signing key is secret.
@@ -79409,7 +79691,7 @@ function envelopeHash(wireDoc) {
 }
 
 /**
- * Both halves are fixed-width hex (signature/digest.js), which is what makes
+ * Both halves are fixed-width hex (flux-spec's digest.js), which is what makes
  * concatenating them unambiguous: no separator can be needed, and no pair of
  * inputs can produce the same string as a different pair. Enforced rather than
  * assumed, because that property is the only reason the payload carries no
@@ -79423,8 +79705,8 @@ function envelopeHash(wireDoc) {
  * @returns {string}
  */
 function buildArcaneAttestPayload(contentHash, envelopeDigest) {
-  assertDigest(contentHash, 'contentHash');
-  assertDigest(envelopeDigest, 'envelopeHash');
+  (0,src/* assertDigest */.V7l)(contentHash, 'contentHash');
+  (0,src/* assertDigest */.V7l)(envelopeDigest, 'envelopeHash');
   return contentHash + envelopeDigest;
 }
 
@@ -82008,7 +82290,7 @@ class SealedSpecBase extends src/* DomainObject */.il6 {
 
   /**
    * Re-encrypt from a decrypted spec instance. Called by
-   * OpenedSpec.reencrypt() — the version-specific encryption
+   * OpenedSpec.seal() — the version-specific encryption
    * logic lives here, not in OpenedSpec.
    *
    * @param {import('@runonflux/flux-spec').FluxAppSpecBase} spec - The decrypted spec instance
@@ -82448,7 +82730,7 @@ class SealedSpecV8 extends SealedSpecBase {
 
   /**
    * Re-encrypt from a decrypted FluxAppSpecV8 instance, preserving the
-   * original metadata. Typically called from OpenedSpec.reencrypt.
+   * original metadata. Called from OpenedSpec.seal.
    *
    * The provider frames the ciphertext for its own channel and the result
    * carries that framing verbatim: a view sealed for a viewer is not an
@@ -83078,7 +83360,7 @@ class SealedSpecV9_SealedSpecV9 extends SealedSpecBase {
     // Build a real FluxAppSpecV9 instance. `deserialize` reads under INSPECTION,
     // which is what this is: the contents of a document that already exists,
     // being opened rather than submitted. No encryption claim is made or needed.
-    const { FluxAppSpecV9 } = await Promise.resolve(/* import() */).then(__nccwpck_require__.bind(__nccwpck_require__, 2928));
+    const { FluxAppSpecV9 } = await Promise.resolve(/* import() */).then(__nccwpck_require__.bind(__nccwpck_require__, 7232));
     const spec = FluxAppSpecV9.deserialize(fullBlob);
 
     // This node is now the only party that can compare the cleartext summary
@@ -83581,377 +83863,6 @@ class ConfirmedAppEventLegacy extends SignedAppEventLegacy {
   }
 }
 
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/assertSignature.js
-/**
- * Refuses a signature that is not a non-empty string: a submission without one
- * is a message no node can attribute.
- *
- * @param {*} signature
- * @param {string} owner - the class asking, for the message
- */
-function assertSignature(signature, owner) {
-  if (typeof signature !== 'string' || signature === '') {
-    throw new TypeError(`${owner}.submission: signature must be a non-empty string`);
-  }
-}
-
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/AppEvent.js
-
-
-
-
-
-/**
- * AppEvent — unsigned app event (stage 1 of the three-stage lifecycle).
- *
- * Represents the intent: what operation (register/update), which spec,
- * and whether time is being purchased (extend flag). This is what the
- * frontend constructs before signing.
- *
- * Lifecycle:
- *   AppEvent → sign → SignedAppEvent → chain confirms → ConfirmedAppEvent
- */
-class AppEvent {
-  #type;
-  #spec;
-  #version;
-  #contentHash;
-  #timestamp;
-  #extend;
-  #sealedSpecification = null;
-
-  /**
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
-   * @param {number} fields.version - Envelope version (2 for v9)
-   * @param {string} fields.contentHash - SHA-256 of canonical spec JSON
-   * @param {number} fields.timestamp - Milliseconds since epoch
-   * @param {boolean} [fields.extend] - True = pay for TTL, false = config only.
-   *   Required to be true on a registration, which always pays TTL; defaults
-   *   to false on an update.
-   */
-  constructor(fields) {
-    // The event carries the spec its signature authorises; a value that cannot
-    // answer for its content is not a spec of any version.
-    if (!fields.spec || typeof fields.spec.contentHash !== 'function') {
-      throw new Error('AppEvent: spec must be a spec instance');
-    }
-    this.#type = fields.type;
-    this.#spec = fields.spec;
-    this.#version = fields.version;
-    this.#contentHash = fields.contentHash;
-    this.#timestamp = fields.timestamp;
-    this.#extend = fields.extend === undefined ? false : fields.extend;
-
-    if (this.#type === 'fluxappregister' && this.#extend !== true) {
-      throw new Error('AppEvent: registration must have extend=true');
-    }
-    // The payload below is built by concatenation, so a hash that is not a
-    // digest would be signed as the text "null". Refused here, at the one
-    // door every construction path goes through.
-    assertContentHashDigest(this.#contentHash);
-
-    Object.freeze(this);
-  }
-
-  /**
-   * Construct from a spec blob (submission or canonical form).
-   *
-   * @param {Object} opts
-   * @param {string} opts.type
-   * @param {Object} opts.specBlob - raw spec object
-   * @param {number} opts.timestamp
-   * @param {boolean} [opts.extend]
-   * @returns {AppEvent}
-   */
-  static fromSpecBlob({ type, specBlob, timestamp, extend }) {
-    if (!specBlob || specBlob.version < 9) {
-      throw new Error('AppEvent: requires a v9+ spec');
-    }
-    const spec = deserializeSpec(specBlob);
-    // The spec answers; nothing here needs to know which kind it got. A sealed
-    // container answers null, because the hash is over the cleartext it hides —
-    // and null is not something an owner can sign. This is the owner-side door,
-    // so being handed a sealed container is the caller's mistake, not bad input:
-    // the owner signs the cleartext and the NODE seals it afterwards.
-    const contentHash = spec.contentHash();
-    if (contentHash === null) {
-      throw new TypeError(
-        'AppEvent.fromSpecBlob: a sealed container has no owner-signable content hash — '
-        + 'build the event from the cleartext spec, or deserialize the broadcast event',
-      );
-    }
-
-    return new AppEvent({
-      type,
-      spec,
-      version: 2,
-      contentHash,
-      timestamp,
-      extend,
-    });
-  }
-
-  get type() { return this.#type; }
-  get version() { return this.#version; }
-  get spec() { return this.#spec; }
-  get contentHash() { return this.#contentHash; }
-  get timestamp() { return this.#timestamp; }
-  get extend() { return this.#extend; }
-
-  get isRegistration() { return this.#type === 'fluxappregister'; }
-  get isUpdate() { return this.#type === 'fluxappupdate'; }
-
-  get isEncrypted() { return this.#spec.isEncrypted; }
-
-  /**
-   * Build the signature payload.
-   * type + "2" + contentHash + timestamp + (extend ? "1" : "0")
-   */
-  get signaturePayload() {
-    return (0,src/* buildSignaturePayloadV2 */.r85)(
-      this.#type, this.#version, this.#contentHash, this.#timestamp, this.#extend,
-    );
-  }
-
-  /**
-   * The message a node takes at its register or update door: this event with
-   * the owner's signature over `signaturePayload`, its spec in the sparse form
-   * a submission carries.
-   *
-   * @param {string} signature - the owner's signature, base64
-   * @returns {{type: string, version: number, appSpecification: Object,
-   *   contentHash: string, timestamp: number, extend: boolean, signature: string}}
-   */
-  submission(signature) {
-    assertSignature(signature, 'AppEvent');
-    return { ...this.verifyRequest(), signature };
-  }
-
-  /**
-   * What a node's verify route takes to check this message before it is
-   * signed: the submission without its signature.
-   *
-   * @returns {{type: string, version: number, appSpecification: Object,
-   *   contentHash: string, timestamp: number, extend: boolean}}
-   */
-  verifyRequest() {
-    return {
-      type: this.#type,
-      version: this.#version,
-      appSpecification: this.#wireSpecification(),
-      contentHash: this.#contentHash,
-      timestamp: this.#timestamp,
-      extend: this.#extend,
-    };
-  }
-
-  /**
-   * This message with its private spec sealed to a node key the network
-   * attested, bound to the message's content hash, time and type. The sealed
-   * message's bodies carry `{ name, owner, transportEncrypted }` and nothing
-   * else of the spec.
-   *
-   * @param {import('@runonflux/flux-spec').TransportCryptoProvider} provider
-   * @param {import('@runonflux/flux-spec').AttestedTransportKey} recipient
-   * @returns {Promise<AppEvent>}
-   */
-  async sealedTo(provider, recipient) {
-    if (typeof this.#spec.sealForTransport !== 'function') {
-      throw new Error('AppEvent.sealedTo: only a private spec (an OpenedSpec) is sealed for transport');
-    }
-    if (this.#sealedSpecification !== null) {
-      throw new Error('AppEvent.sealedTo: this message is already sealed');
-    }
-    const envelope = await this.#spec.sealForTransport({
-      provider,
-      recipient,
-      aad: (0,src/* buildTransportAad */.AiJ)({ contentHash: this.#contentHash, timestamp: this.#timestamp, type: this.#type }),
-    });
-    const sealed = new AppEvent({
-      type: this.#type,
-      spec: this.#spec,
-      version: this.#version,
-      contentHash: this.#contentHash,
-      timestamp: this.#timestamp,
-      extend: this.#extend,
-    });
-    sealed.#sealedSpecification = Object.freeze({
-      name: this.#spec.name, owner: this.#spec.owner, transportEncrypted: envelope.toJSON(),
-    });
-    return sealed;
-  }
-
-  /** The spec as this message carries it: sparse in the clear, or sealed for a private app. */
-  #wireSpecification() {
-    if (this.#sealedSpecification !== null) return this.#sealedSpecification;
-    if (this.#spec.isEncrypted) {
-      throw new Error('AppEvent: a private spec is carried sealed; build its message with appEventFor and a seal');
-    }
-    return this.#spec.serialize();
-  }
-}
-
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/AppEventLegacy.js
-
-
-
-/** The envelope version a v1-v8 message is carried in. */
-const LEGACY_ENVELOPE_VERSION = 1;
-
-/**
- * AppEventLegacy — an unsigned v1-v8 message (envelope version 1): what an
- * owner signs to register or update an app. Signed, it is a
- * SignedAppEventLegacy; paid for, a ConfirmedAppEventLegacy.
- *
- * The owner signs the type, the envelope version, the spec's canonical form
- * and the timestamp as one text. A v1-v8 message has no `extend` flag: the
- * term it buys is the spec's own `expire`.
- */
-class AppEventLegacy {
-  #type;
-  #spec;
-  #timestamp;
-
-  /**
-   * @param {Object} fields
-   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
-   * @param {Object} fields.spec - a v1-v8 spec instance, cleartext or sealed
-   * @param {number} fields.timestamp - milliseconds since epoch
-   */
-  constructor({ type, spec, timestamp }) {
-    // A private v8 spec is sealed before its owner signs it, and the signature
-    // covers the sealed form; readable, it has no form this message may carry.
-    if (spec && spec.isEncrypted && !spec.sealed) {
-      throw new Error('AppEventLegacy: a private spec is signed sealed; build its message with appEventFor and a seal');
-    }
-    // A legacy message signs over the spec's canonical form, so a spec with
-    // none cannot be carried by one.
-    if (!spec || typeof spec.toCanonical !== 'function' || spec.toCanonical() == null) {
-      throw new Error('AppEventLegacy: this spec has no canonical form for a legacy message to sign over');
-    }
-    this.#type = type;
-    this.#spec = spec;
-    this.#timestamp = timestamp;
-    Object.freeze(this);
-  }
-
-  get type() { return this.#type; }
-  get version() { return LEGACY_ENVELOPE_VERSION; }
-  get spec() { return this.#spec; }
-  get timestamp() { return this.#timestamp; }
-
-  get isRegistration() { return this.#type === 'fluxappregister'; }
-  get isUpdate() { return this.#type === 'fluxappupdate'; }
-
-  /** The text the owner signs. */
-  get signaturePayload() {
-    return (0,src/* buildSignaturePayload */.rEw)(this.#type, LEGACY_ENVELOPE_VERSION, this.#spec.toCanonical(), this.#timestamp);
-  }
-
-  /**
-   * The message a node takes at its register or update door: this event with
-   * the owner's signature over `signaturePayload`, its spec in the canonical
-   * form the signature covers.
-   *
-   * @param {string} signature - the owner's signature, base64
-   * @returns {{type: string, version: number, appSpecification: Object,
-   *   timestamp: number, signature: string}}
-   */
-  submission(signature) {
-    assertSignature(signature, 'AppEventLegacy');
-    return {
-      type: this.#type,
-      version: LEGACY_ENVELOPE_VERSION,
-      appSpecification: this.#spec.toCanonical(),
-      timestamp: this.#timestamp,
-      signature,
-    };
-  }
-
-  /**
-   * What a node's verify route takes to check this message before it is
-   * signed: the spec, in the canonical form the signature will cover.
-   *
-   * @returns {Object}
-   */
-  verifyRequest() {
-    return this.#spec.toCanonical();
-  }
-}
-
-;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/appEventFor.js
-
-
-
-
-/** The unsigned message for a spec carried as it is: cleartext, or a v8 spec its owner already sealed. */
-function eventFor({
-  type, spec, timestamp, extend,
-}) {
-  if (spec.version >= 9) {
-    return new AppEvent({
-      type, spec, version: 2, contentHash: spec.contentHash(), timestamp, extend,
-    });
-  }
-  return new AppEventLegacy({ type, spec, timestamp });
-}
-
-/**
- * How a private spec's message is sealed, for each channel a private spec
- * travels. A v8 spec is sealed by its owner and the signature covers the
- * sealed form; a v9 message is signed over the cleartext's content hash and
- * its spec sealed to the network's attested transport key.
- */
-const SEALS = {
-  [src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY]: async (fields, { provider }) => new AppEventLegacy({
-    type: fields.type, spec: await fields.spec.seal(provider), timestamp: fields.timestamp,
-  }),
-  [src/* VIEW_MECHANISM */.YaE.HPKE_VIEW]: (fields, { provider, recipient }) => eventFor(fields).sealedTo(provider, recipient),
-};
-
-/**
- * The unsigned message that registers or updates an app with `spec`: an
- * AppEvent (envelope version 2) for a v9+ spec, an AppEventLegacy (envelope
- * version 1) for a v1-v8 one. Either answers `signaturePayload`, the text the
- * owner signs, `verifyRequest()`, what a node checks it with first, and
- * `submission(signature)`, the message a node takes.
- *
- * A private spec — the OpenedSpec of one — is sealed as its message is built,
- * through the channel its `viewMechanism` names, so its message carries the
- * sealed spec and nothing that would publish its contents.
- *
- * @param {Object} fields
- * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
- * @param {Object} fields.spec - a cleartext spec, or the OpenedSpec of a private one
- * @param {number} fields.timestamp - milliseconds since epoch
- * @param {boolean} [fields.extend] - whether a v9+ message buys a new term;
- *   true on a registration. A v1-v8 message has no such flag.
- * @param {{provider: Object, recipient?: Object}} [fields.seal] - for a private
- *   spec, the seal its channel takes: under the enterprise key an
- *   EnterpriseSealProvider for the node key the app is sealed to; under the
- *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to
- * @returns {Promise<AppEvent|AppEventLegacy>}
- */
-async function appEventFor({
-  type, spec, timestamp, extend, seal,
-}) {
-  const fields = {
-    type, spec, timestamp, extend,
-  };
-  if (!(spec.isEncrypted && !spec.sealed)) {
-    if (seal !== undefined) throw new Error('appEventFor: only a private spec is sealed');
-    return eventFor(fields);
-  }
-  const sealWith = SEALS[spec.viewMechanism];
-  if (!sealWith) throw new Error(`appEventFor: no seal for a spec viewed by ${spec.viewMechanism}`);
-  if (seal === undefined) {
-    throw new Error('appEventFor: a private spec is carried sealed; pass the seal its viewMechanism takes');
-  }
-  return sealWith(fields, seal);
-}
-
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/renewal.js
 
 
@@ -83977,7 +83888,6 @@ function assessV2Renewal(extend, contentHash, priorContentHash) {
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec-backend/src/event/SignedAppEvent.js
-
 
 
 
@@ -84082,7 +83992,7 @@ class SignedAppEvent {
     // Before the reconcile below: for a sealed spec that reconcile is deferred
     // to after decrypt, so this is the only thing standing between an absent
     // hash and a signable payload containing the text "null".
-    assertContentHashDigest(this.#contentHash);
+    (0,src/* assertContentHashDigest */.EDD)(this.#contentHash);
 
     // A v9 signature commits to a content hash, not to the spec: the signed
     // payload is type + version + contentHash + timestamp + extend. So a
@@ -84389,7 +84299,6 @@ class SignedAppEvent {
 
 
 
-
 /**
  * ConfirmedAppEvent — chain-confirmed app event (stage 3 of the lifecycle).
  *
@@ -84498,7 +84407,7 @@ class ConfirmedAppEvent {
     // Before the reconcile below: for a sealed spec that reconcile is deferred
     // to after decrypt, so this is the only thing standing between an absent
     // hash and a signable payload containing the text "null".
-    assertContentHashDigest(this.#contentHash);
+    (0,src/* assertContentHashDigest */.EDD)(this.#contentHash);
 
     // A v9 signature commits to a content hash, not to the spec: the signed
     // payload is type + version + contentHash + timestamp + extend. So a
@@ -90488,9 +90397,6 @@ function queryMatches(record, query = {}) {
 
 
 
-
-
-
 // The domain classes here take one; re-exported so a provider written against this
 // package keeps importing the interface from it.
 
@@ -90509,7 +90415,7 @@ function queryMatches(record, query = {}) {
 /* harmony export */   m: () => (/* binding */ cannotCancel),
 /* harmony export */   t: () => (/* binding */ cancellationExpire)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 /* harmony import */ var _validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(1930);
 
 
@@ -90554,7 +90460,7 @@ function cannotCancel(spec) {
 /* harmony export */   yS: () => (/* binding */ COMPOSE_TEN_COMPONENTS)
 /* harmony export */ });
 /* unused harmony exports HOST_PORT_RANGE_CHANGE, HOST_PORT_RANGE_LEGACY, HOST_PORT_RANGE, BANNED_HOST_PORTS */
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 
 
 /**
@@ -90631,7 +90537,7 @@ function isBannedHostPort(port) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   k: () => (/* binding */ validateMountLayout)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 
 
 /**
@@ -90728,7 +90634,7 @@ function validateMountLayout(components, componentPath) {
 /* harmony export */   zG: () => (/* binding */ validateResourceCapacity)
 /* harmony export */ });
 /* unused harmony exports resourceRules, validateResourceTriple */
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 /* harmony import */ var _tierResourceModel_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(3590);
 /**
  * Resource validation for v1–v8 app specifications.
@@ -91367,16 +91273,18 @@ function coresOf(tenths) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   FluxAppSpecV8: () => (/* binding */ FluxAppSpecV8)
 /* harmony export */ });
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 /* harmony import */ var _component_AppComponentV8_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(5583);
-/* harmony import */ var _component_composeContext_js__WEBPACK_IMPORTED_MODULE_8__ = __nccwpck_require__(2060);
+/* harmony import */ var _component_composeContext_js__WEBPACK_IMPORTED_MODULE_10__ = __nccwpck_require__(2060);
 /* harmony import */ var _validation_documentValidator_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(1930);
 /* harmony import */ var _legacy_consensusFacts_js__WEBPACK_IMPORTED_MODULE_3__ = __nccwpck_require__(6141);
 /* harmony import */ var _legacy_resourceValidation_js__WEBPACK_IMPORTED_MODULE_4__ = __nccwpck_require__(1732);
 /* harmony import */ var _legacy_mountValidation_js__WEBPACK_IMPORTED_MODULE_5__ = __nccwpck_require__(3333);
 /* harmony import */ var _conversion_geolocation_js__WEBPACK_IMPORTED_MODULE_6__ = __nccwpck_require__(6861);
-/* harmony import */ var _conversion_nodes_js__WEBPACK_IMPORTED_MODULE_9__ = __nccwpck_require__(1245);
+/* harmony import */ var _conversion_nodes_js__WEBPACK_IMPORTED_MODULE_11__ = __nccwpck_require__(1245);
 /* harmony import */ var _legacy_cancellation_js__WEBPACK_IMPORTED_MODULE_7__ = __nccwpck_require__(7792);
+/* harmony import */ var _conversion_upgradeToV9_js__WEBPACK_IMPORTED_MODULE_8__ = __nccwpck_require__(7289);
+/* harmony import */ var _event_AppEventLegacy_js__WEBPACK_IMPORTED_MODULE_9__ = __nccwpck_require__(5816);
 
 
 
@@ -91384,6 +91292,8 @@ function coresOf(tenths) {
 // this are dropped from the list rather than failing the app — a description
 // is free text and was never validated.
 const APP_NAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/;
+
+
 
 
 
@@ -91561,7 +91471,7 @@ class FluxAppSpecV8 extends _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* 
     super(fields, chain);
 
     // Build component instances and preserve original array order
-    const context = (0,_component_composeContext_js__WEBPACK_IMPORTED_MODULE_8__/* .buildComposeContext */ .Q)(compose);
+    const context = (0,_component_composeContext_js__WEBPACK_IMPORTED_MODULE_10__/* .buildComposeContext */ .Q)(compose);
     const byName = {};
     const order = [];
     for (const blob of compose) {
@@ -91606,7 +91516,7 @@ class FluxAppSpecV8 extends _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* 
       dataCenter: this.datacenter,
       geoAllow,
       geoDeny,
-      ...(0,_conversion_nodes_js__WEBPACK_IMPORTED_MODULE_9__/* .convertNodes */ .t)(this.nodes),
+      ...(0,_conversion_nodes_js__WEBPACK_IMPORTED_MODULE_11__/* .convertNodes */ .t)(this.nodes),
     });
   }
 
@@ -91928,6 +91838,8 @@ function rejectEncryptedBlob(input) {
 }
 
 _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .FluxAppSpecBase */ .vmA.registerVersion(FluxAppSpecV8);
+_runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .FluxAppSpecBase */ .vmA.registerUpgrade(FluxAppSpecV8.specVersion, _conversion_upgradeToV9_js__WEBPACK_IMPORTED_MODULE_8__/* .upgradeToV9 */ .L);
+_runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .FluxAppSpecBase */ .vmA.registerMessage(FluxAppSpecV8.specVersion, _event_AppEventLegacy_js__WEBPACK_IMPORTED_MODULE_9__/* .V8_MESSAGE */ .hl);
 
 
 /***/ }),
@@ -91967,7 +91879,7 @@ _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__/* .FluxAppSpecBase */ .vmA.reg
 /* harmony export */   z8: () => (/* binding */ validateContactsGeo)
 /* harmony export */ });
 /* unused harmony exports heightOrCurrentEra, assertDocumentObject */
-/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2928);
+/* harmony import */ var _runonflux_flux_spec__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7232);
 /**
  * Input validation for legacy spec documents (v1-v8).
  *
@@ -92866,7 +92778,7 @@ function validateNodesStaticip(doc) {
 
 /***/ }),
 
-/***/ 2928:
+/***/ 7232:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 
@@ -92889,6 +92801,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   piJ: () => (/* reexport */ MAX_SUBSCRIPTION_SECONDS),
   EDt: () => (/* reexport */ MIN_SUBSCRIPTION_BLOCKS),
   CZO: () => (/* reexport */ Mount),
+  IhI: () => (/* reexport */ NodeTierV9),
   Vdr: () => (/* reexport */ OpenedSpec),
   W: () => (/* reexport */ Placement),
   IWU: () => (/* reexport */ Port),
@@ -92912,9 +92825,13 @@ __nccwpck_require__.d(__webpack_exports__, {
   YaE: () => (/* reexport */ VIEW_MECHANISM),
   yI4: () => (/* reexport */ ValidationError_ValidationError),
   G0z: () => (/* reexport */ ValidationPurpose),
+  rG3: () => (/* reexport */ appEventFor),
   gev: () => (/* reexport */ appPaymentAddress),
   qGZ: () => (/* reexport */ appPaymentOutputs),
+  EDD: () => (/* reexport */ assertContentHashDigest),
+  V7l: () => (/* reexport */ assertDigest),
   I96: () => (/* reexport */ assertKnownPurpose),
+  pDV: () => (/* reexport */ assertSignature),
   pT3: () => (/* reexport */ assertWireBounds),
   Tnb: () => (/* reexport */ base58CheckDecode),
   Kp0: () => (/* reexport */ base64ToBytes),
@@ -92923,7 +92840,6 @@ __nccwpck_require__.d(__webpack_exports__, {
   rEw: () => (/* reexport */ buildSignaturePayload),
   r85: () => (/* reexport */ buildSignaturePayloadV2),
   pEZ: () => (/* reexport */ buildSpecViewAad),
-  AiJ: () => (/* reexport */ buildTransportAad),
   dFm: () => (/* reexport */ buildViewerKeyMessage),
   ifM: () => (/* reexport */ bytesToBase64),
   djW: () => (/* reexport */ canonicalJson_canonicalJson),
@@ -92962,7 +92878,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   zSJ: () => (/* reexport */ verifyTransportPubkeyAttestation)
 });
 
-// UNUSED EXPORTS: AES_GCM_TAG_BYTES, APP_EVENT_SIG_DOMAIN, APP_EVENT_SIG_SEPARATOR, APP_PAYMENTS_FROM, APP_PAYMENT_ADDRESSES, ARCANE_REQUIRING_FEATURES, AppComponentV9, Assignment, AttestedTransportKey, BLOCKS_ALLOWANCE_INTERVAL, CONTENT_LOCATOR_AAD_REF, CanonicalInvariantError, DEFAULT_NODE_API_PORT, DatadogTelemetry, Dependency, ED25519_PUBKEY_BYTES, ED25519_SIGNATURE_BYTES, ENCRYPTION_FORCING_FEATURES, EXPIRE_INTERVAL_DROPPED, FEATURE_COUNT_KEYS, FEATURE_FLAGS, FEATURE_SUMMARY_KEYS, FLUXDRIVE_ARCANE_DOMAINS, GENERATION_RECORD_DOMAIN, GENERATION_ROLES, HAProxyHttpLoadBalancer, HAProxyTcpLoadBalancer, HeightSchedule, IDENTITY_MAJOR, LEGACY_STAGING_ENTRY_PATTERN, LivenessProbe, LoadBalancerProvider, MAX_DOCUMENT_DEPTH, MAX_MANIFEST_SLOTS, MESH_NODE_SLOT, MeshPort, NodeTierBase, NodeTierV9, OtlpTelemetry, OwnerAuthorizedViewerKey, PHRASES, PLATFORM_VOLUME_ENTRIES, PowerDnsLoadBalancer, PreStopHook, RESERVED_KEY_NAMES, ROLLOUT_MAX_LEAD_SECONDS, ROLLOUT_MAX_STAGGER_SECONDS, ROLLOUT_MIN_LEAD_SECONDS, ReplicaOverride, SEALED_SLOTS_KEY, SealProvider, SpecConstraintsBase, TRANSPORT_ATTEST_DOMAIN, TRANSPORT_INFO, TelemetryProvider, TransportRecipient, VIEWER_KEY_DOMAIN, VIEWER_KEY_MAX_AGE_MS, X25519_PUBKEY_BYTES, appIdentityFromUuid, appNetworkNameFor, appUuid, arcaneSignedMessage, assertBindsAad, assertByteCap, assertEd25519Agrees, assertExpireWithinAllowance, assertMaxDepth, assertPairedSurrogates, assertValidContentManifest, attestationDigest, attestationMessage, authorizeViewerKey, base32Encode, base58CheckEncode, base58Decode, base58Encode, blobKeepDigest, blobUploadDigest, boundHostPorts, buildContentTransportAad, canonicalContentManifest, compareOwnerSigned, componentContinuations, componentDependencyEdges, componentKeysFor, containerHostnameFor, contentManifestHash, contentManifestSealAad, deepMerge, featureSummary, findReservedKeys, formerNamesFor, generationRecordHash, generationRecordRank, generationRecordText, generationRecordWellFormed, hasIdentityR, hostDiskGb, isComponentKey, isPastExpiry, isPrimeOrderKey, keptLocatorsHash, manifestPutDigest, manifestRank, meshComponentSlot, networkAliasesFor, nodeAddressesMatch, normalizePgpSecret, outranks, ownerSignedIsValid, parseDuration, platformEnvNames, platformEnvTokenRe, qualifiedNetworkAliasesFor, readResourceField, registrationIdentity, replicaNamesOf, reportDuplicateCopy, sealedSlots, sharedKey, signedInOwnership, standingNames, standingNamesRefusal, substitutePlatformEnv, sumResourceTotals, v7SecretsRefusal, validateSchema, withinMaxDepth
+// UNUSED EXPORTS: AES_GCM_TAG_BYTES, APP_EVENT_SIG_DOMAIN, APP_EVENT_SIG_SEPARATOR, APP_PAYMENTS_FROM, APP_PAYMENT_ADDRESSES, ARCANE_REQUIRING_FEATURES, AppComponentV9, AppEvent, Assignment, AttestedTransportKey, BLOCKS_ALLOWANCE_INTERVAL, CONTENT_LOCATOR_AAD_REF, CanonicalInvariantError, DEFAULT_NODE_API_PORT, DIGEST_HEX, DatadogTelemetry, Dependency, ED25519_PUBKEY_BYTES, ED25519_SIGNATURE_BYTES, ENCRYPTION_FORCING_FEATURES, EXPIRE_INTERVAL_DROPPED, FEATURE_COUNT_KEYS, FEATURE_FLAGS, FEATURE_SUMMARY_KEYS, FLUXDRIVE_ARCANE_DOMAINS, GENERATION_RECORD_DOMAIN, GENERATION_ROLES, HAProxyHttpLoadBalancer, HAProxyTcpLoadBalancer, HeightSchedule, IDENTITY_MAJOR, LEGACY_STAGING_ENTRY_PATTERN, LivenessProbe, LoadBalancerProvider, MAX_DOCUMENT_DEPTH, MAX_MANIFEST_SLOTS, MESH_NODE_SLOT, MeshPort, NodeTierBase, OpenedSpecDraft, OtlpTelemetry, OwnerAuthorizedViewerKey, PHRASES, PLATFORM_VOLUME_ENTRIES, PowerDnsLoadBalancer, PreStopHook, RESERVED_KEY_NAMES, ROLLOUT_MAX_LEAD_SECONDS, ROLLOUT_MAX_STAGGER_SECONDS, ROLLOUT_MIN_LEAD_SECONDS, ReplicaOverride, SEALED_SLOTS_KEY, SealProvider, SpecConstraintsBase, SpecDraft, TRANSPORT_ATTEST_DOMAIN, TRANSPORT_INFO, TelemetryProvider, TransportRecipient, VIEWER_KEY_DOMAIN, VIEWER_KEY_MAX_AGE_MS, X25519_PUBKEY_BYTES, appIdentityFromUuid, appNetworkNameFor, appUuid, arcaneSignedMessage, assertBindsAad, assertByteCap, assertEd25519Agrees, assertExpireWithinAllowance, assertMaxDepth, assertPairedSurrogates, assertValidContentManifest, attestationDigest, attestationMessage, authorizeViewerKey, base32Encode, base58CheckEncode, base58Decode, base58Encode, blobKeepDigest, blobUploadDigest, boundHostPorts, buildContentTransportAad, buildTransportAad, canonicalContentManifest, compareOwnerSigned, componentContinuations, componentDependencyEdges, componentKeysFor, containerHostnameFor, contentManifestHash, contentManifestSealAad, deepMerge, featureSummary, findReservedKeys, formerNamesFor, generationRecordHash, generationRecordRank, generationRecordText, generationRecordWellFormed, hasIdentityR, hostDiskGb, isComponentKey, isDigest, isPastExpiry, isPrimeOrderKey, keptLocatorsHash, manifestPutDigest, manifestRank, meshComponentSlot, networkAliasesFor, nodeAddressesMatch, normalizePgpSecret, outranks, ownerSignedIsValid, parseDuration, platformEnvNames, platformEnvTokenRe, qualifiedNetworkAliasesFor, readResourceField, registrationIdentity, replicaNamesOf, reportDuplicateCopy, sealedSlots, sharedKey, signedInOwnership, standingNames, standingNamesRefusal, substitutePlatformEnv, sumResourceTotals, v7SecretsRefusal, validateSchema, withinMaxDepth
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/depth.js
 /**
@@ -93471,6 +93387,7 @@ const INVARIANT = {
   PLACEMENT_IDENTITY_MISMATCH: 'placement targets disagree with the assignment identity',
   REPLICA_COUNT_EXCEEDED: 'the replica count is exceeded',
   INSTANCES_REPLICA_MISMATCH: 'instances and replica counts disagree',
+  REGION_UNRESOLVED: 'a place the earlier version named has no form in this one',
 };
 
 /**
@@ -100490,7 +100407,418 @@ const VIEW_MECHANISM = Object.freeze({
   ENTERPRISE_KEY: 'enterprise-key',
 });
 
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/constants.js
+/**
+ * Transport encryption constants.
+ *
+ * Centralised here so frontend (seal) and backend (open) never drift. Every
+ * value is also a canonical string that appears in the on-wire protocol —
+ * changing any of these is a wire-level breaking change and must bump a
+ * `_vN` suffix.
+ */
+
+/**
+ * HPKE suite identifier carried in TransportEnvelope.algorithm. Names the
+ * primitives only — both transport legs use the same suite:
+ *
+ *   KEM  = DHKEM(X25519, HKDF-SHA256)  (IANA kem_id  = 0x0020)
+ *   KDF  = HKDF-SHA256                 (IANA kdf_id  = 0x0001)
+ *   AEAD = AES-256-GCM                 (IANA aead_id = 0x0002)
+ *
+ * Submission (frontend → node) uses HPKE in EXPORT mode: the suite agrees a
+ * shared secret, `export()` derives a 32-byte symmetric key under
+ * TRANSPORT_EXPORT_LABEL, and the spec is AES-256-GCM'd locally — so the
+ * envelope carries an explicit `nonce`. View (node → frontend) uses HPKE
+ * single-shot seal, which manages its own nonce internally (no envelope nonce).
+ *
+ * If a new suite is introduced, define a separate constant with a new `_v*`
+ * suffix; do not overload this one.
+ */
+const TRANSPORT_ALGORITHM = 'HPKE-X25519-HKDF-SHA256-AES256GCM';
+
+/**
+ * HPKE `info` parameter for the app-submission direction (frontend → node).
+ *
+ * Acts as a protocol-wide domain separator inside HPKE's KDF schedule, so a
+ * ciphertext sealed under this info cannot be opened under another info
+ * even with the same recipient keypair.
+ */
+const TRANSPORT_INFO = 'FLUX_APP_TRANSPORT_v1';
+
+// consensus: content-locator-aad-ref
+/**
+ * The fixed AAD `ref` for a blob-locator-derivation request (frontend → node).
+ *
+ * The frontend seals the plaintext `contentHash` (the fingerprint the locator
+ * scheme hides) toward the node's per-app transport key and POSTs it to derive
+ * the blob's locator — the `contentHash` never travels in the clear. This `ref`
+ * is the AAD context (via `buildContentTransportAad`) that both sides bind, so a
+ * captured locator request can't be opened as a submission part (whose ref is a
+ * `sha256:<hex>` blob hash or `manifest:v<n>`) and vice-versa. Frontend (seal)
+ * and node (open) MUST use this exact value — that drift-safety is why it lives
+ * here, the same reason the manifest's canonical form does.
+ */
+const CONTENT_LOCATOR_AAD_REF = 'bloblocator';
+
+/**
+ * What a sealed submission is for, bound into its AAD as `type`.
+ *
+ * A blob sealed for one purpose cannot be opened as another: an image check
+ * cannot be replayed as a registration, nor a registration as an update. The
+ * register and update values are the message type the owner signs, so the node
+ * binds the signed type directly.
+ */
+const TRANSPORT_PURPOSE = Object.freeze({
+  REGISTER: 'fluxappregister',
+  UPDATE: 'fluxappupdate',
+  PREFLIGHT: 'fluxapppreflight',
+});
+
+/**
+ * HPKE `export()` label for the submission direction (frontend → node).
+ *
+ * In export mode the sender and the node-side receiver each derive the same
+ * 32-byte symmetric key by exporting from their HPKE context under this label;
+ * the bulk spec is then AES-256-GCM'd locally on each side. This is DISTINCT
+ * from TRANSPORT_INFO above — `info` is the HPKE context domain separator
+ * (createSenderContext / OSSL_HPKE setup), while this is the key-derivation
+ * label fed to `export()`. They must each match the node-side derivation
+ * exactly; a swap silently yields a wrong key and an AEAD auth failure with no
+ * other symptom.
+ */
+const TRANSPORT_EXPORT_LABEL = 'FLUX_TRANSPORT_v1';
+
+/**
+ * HPKE `info` parameter for the spec-view direction (node → frontend).
+ *
+ * Distinct from TRANSPORT_INFO so a submission-direction ciphertext cannot
+ * be replayed as a view-direction response and vice versa.
+ */
+const SPEC_VIEW_INFO = 'FLUX_APP_SPEC_VIEW_v1';
+
+/**
+ * Domain separator prefix used inside the transport-pubkey attestation
+ * message (the thing the benchmark channel signs with the network
+ * attestation key).
+ *
+ * Distinct from the ConfirmedAppEvent attestation format so that a signature
+ * valid in one context cannot be replayed in the other — the prefixes
+ * give the two messages non-overlapping byte layouts. The same attestation
+ * key signs several distinct message types, so each one carries its own
+ * prefix.
+ */
+const TRANSPORT_ATTEST_DOMAIN = 'FLUX_TRANSPORT_PUBKEY_v1';
+
+/**
+ * Recommended freshness window for a transport-pubkey attestation: 24 hours.
+ *
+ * A recommendation, not a default — `verifyTransportPubkeyAttestation` requires
+ * the caller to state a window, so this is something to reach for rather than
+ * something anyone gets by saying nothing.
+ *
+ * Sized against where the check runs. The consumer is a browser, and a browser
+ * whose clock is wrong by more than a day cannot complete a TLS handshake in the
+ * first place — certificate validity is checked against that same clock — so it
+ * could never have reached a node to fetch the attestation. A day is therefore
+ * wide enough that no browser able to make the request will trip it, while still
+ * meaning a captured attestation is not good indefinitely.
+ */
+const TRANSPORT_ATTESTATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Expected byte lengths for validation. Used by TransportEnvelope and the
+ * attestation helpers so malformed inputs fail early rather than inside
+ * crypto primitives with opaque errors.
+ */
+const X25519_PUBKEY_BYTES = 32;
+const ED25519_SIGNATURE_BYTES = 64;
+const ED25519_PUBKEY_BYTES = 32;
+const AES_GCM_TAG_BYTES = 16;
+// AES-256-GCM nonce length for the export-mode submission leg. Mirrors the
+// node-side aeadCrypto NONCE_BYTES so the envelope `nonce` validates identically
+// on both ends of the channel.
+const AES_GCM_NONCE_BYTES = 12;
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/aad.js
+
+
+
+
+/**
+ * Build the Additional Authenticated Data (AAD) bound to a transport
+ * submission's HPKE ciphertext.
+ *
+ * The AAD cryptographically binds the outer, cleartext submission metadata
+ * (`contentHash`, `timestamp`, `type`) to the sealed spec. If any of those
+ * fields are modified in transit, HPKE-Open fails with an AEAD error
+ * before the backend touches the decrypted payload. Without this binding,
+ * a man-in-the-middle who could not decrypt the ciphertext could still
+ * tamper with the outer metadata and the backend would act on the
+ * tampered values.
+ *
+ * The frontend constructs this AAD when sealing; the backend reconstructs
+ * it byte-for-byte before opening. Byte-level agreement is the whole
+ * point — `canonicalJson` guarantees identical bytes regardless of input
+ * field order.
+ *
+ * @param {Object} fields
+ * @param {string} fields.contentHash - 64-char lowercase hex SHA-256 over canonical spec.
+ * @param {number} fields.timestamp   - Unix milliseconds (ConfirmedAppEvent timestamp field).
+ * @param {string} fields.type        - one of TRANSPORT_PURPOSE.
+ * @returns {Uint8Array} Canonical UTF-8 bytes of the AAD JSON.
+ */
+function buildTransportAad({ contentHash, timestamp, type }) {
+  if (typeof contentHash !== 'string' || contentHash.length === 0) {
+    throw new Error('buildTransportAad: contentHash must be a non-empty string');
+  }
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    throw new Error('buildTransportAad: timestamp must be a finite number');
+  }
+  if (!Object.values(TRANSPORT_PURPOSE).includes(type)) {
+    throw new Error('buildTransportAad: type must be one of TRANSPORT_PURPOSE');
+  }
+
+  return (0,utils/* utf8ToBytes */.AI)(canonicalJson_canonicalJson({ contentHash, timestamp, type }));
+}
+
+/**
+ * Build the AAD bound to a spec-VIEW HPKE ciphertext (backend → frontend
+ * direction): the encrypted-spec view and the `appconvert` response both seal
+ * the cleartext spec toward the frontend's ephemeral pubkey under the
+ * `FLUX_APP_SPEC_VIEW_v1` info string.
+ *
+ * The AAD binds the cleartext response metadata (`appName`, `timestamp`) to the
+ * sealed spec, so tampering with either breaks HPKE-Open before the frontend
+ * touches the payload. The backend constructs it when sealing; the frontend
+ * reconstructs it byte-for-byte before opening — `canonicalJson` guarantees
+ * identical bytes regardless of field order.
+ *
+ * @param {Object} fields
+ * @param {string} fields.appName   - Application name (cleartext in the response).
+ * @param {number} fields.timestamp - Unix milliseconds the response was sealed.
+ * @returns {Uint8Array} Canonical UTF-8 bytes of the AAD JSON.
+ */
+function buildSpecViewAad({ appName, timestamp }) {
+  if (typeof appName !== 'string' || appName.length === 0) {
+    throw new Error('buildSpecViewAad: appName must be a non-empty string');
+  }
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    throw new Error('buildSpecViewAad: timestamp must be a finite number');
+  }
+
+  return (0,utils/* utf8ToBytes */.AI)(canonicalJson_canonicalJson({ appName, timestamp }));
+}
+
+/**
+ * Build the AAD bound to a CONTENT transport envelope (frontend → node
+ * submission direction): a content app is always encrypted, so every content
+ * part — each blob and the manifest — is HPKE-sealed toward the node's per-app
+ * transport key exactly like the spec, never sent in the clear.
+ *
+ * `ref` ties the envelope to the specific content it carries: the blob's plaintext
+ * `contentHash` for a blob part, or `manifest:v<version>` for the manifest part. So
+ * a captured content envelope can't be replayed for a different app, a different
+ * blob, or an older manifest version, and a mislabeled multipart part fails to open
+ * (defense in depth over the plaintext sha256 / owner-signature checks). The
+ * frontend constructs this when sealing; the node reconstructs it byte-for-byte
+ * before opening — `canonicalJson` guarantees identical bytes.
+ *
+ * @param {Object} fields
+ * @param {string} fields.appName   - application name (cleartext; derives the transport key).
+ * @param {string} fields.ref       - content reference: a `sha256:<hex>` blob hash or `manifest:v<n>`.
+ * @param {number} fields.timestamp - submission timestamp the owner signed under.
+ * @returns {Uint8Array} Canonical UTF-8 bytes of the AAD JSON.
+ */
+function buildContentTransportAad({ appName, ref, timestamp }) {
+  if (typeof appName !== 'string' || appName.length === 0) {
+    throw new Error('buildContentTransportAad: appName must be a non-empty string');
+  }
+  if (typeof ref !== 'string' || ref.length === 0) {
+    throw new Error('buildContentTransportAad: ref must be a non-empty string');
+  }
+  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
+    throw new Error('buildContentTransportAad: timestamp must be a finite number');
+  }
+
+  return utf8ToBytes(canonicalJson({ appName, ref, timestamp }));
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/SpecDraft.js
+
+
+
+
+
+
+
+
+
+/**
+ * A spec upgraded to the current version for its owner to finish and sign: what
+ * `upgradeDraft()` answers. Not a spec. It may be incomplete — a field the
+ * current version requires that the old one never had, or a value with no form
+ * in the new one — and each gap is in `errors` for the owner to fill.
+ *
+ * Two classes, by what the draft holds:
+ * - `SpecDraft` — every value in it was published in the clear, so its
+ *   document is open: `document`, `toJSON()`.
+ * - `OpenedSpecDraft` — it holds a private app's contents, or values a legacy
+ *   spec kept in Flux Storage. Like OpenedSpec it has no wire form: its one
+ *   route to bytes is `sealForView()`, which seals the document, its errors and
+ *   its warnings to the owner's viewer key.
+ */
+
+/**
+ * The gap a geolocation entry the upgrade cannot carry leaves in the draft. The
+ * entry is absent from the document, so the schema cannot see it: a placement
+ * with one entry fewer is valid. A dropped ban is named as a ban, because until
+ * the owner restates it the draft is placeable where the app never was.
+ *
+ * @param {{entry: string, list: 'allow'|'deny', country?: string, region?: string}} u
+ * @returns {Object} a ValidationError entry
+ */
+function regionError(u) {
+  let message;
+  if (u.list === 'deny') {
+    message = `The ban on region '${u.region}' in ${u.country} could not be resolved to an ISO 3166-2 code.`
+      + ' Restate the ban before signing — it is not carried into this draft, which is placeable there until you do.';
+  } else if (u.region !== undefined) {
+    message = `Region '${u.region}' in ${u.country} could not be resolved to an ISO 3166-2 code.`
+      + ' Choose the region again before signing — it is not carried into this draft.';
+  } else {
+    message = `Geolocation entry '${u.entry}' names no place this draft can carry.`
+      + ' Choose the location again before signing — it is not carried into this draft.';
+  }
+  return {
+    path: ['placement', u.list === 'deny' ? 'geoDeny' : 'geoAllow'],
+    code: errorCodes_CODES.REGION_UNRESOLVED,
+    message,
+    value: u.region ?? u.entry,
+  };
+}
+
+/**
+ * Judge an upgraded document by the current version's rules and hold it as a
+ * draft.
+ *
+ * A document that passes the schema is run through the version's door, the
+ * private one for a private draft, and the draft holds the canonical form that
+ * comes out. One that does not stays as the upgrade wrote it, with the schema's
+ * errors. Either way it is complete only with no errors at all.
+ *
+ * @param {Object} upgraded
+ * @param {Object} upgraded.document - the document in the current version's shape
+ * @param {string[]} upgraded.warnings
+ * @param {Array<Object>} upgraded.unresolvedRegions - as fromLegacy reports them
+ * @param {Object} judge
+ * @param {Function} judge.VersionClass - the document's version class
+ * @param {boolean} judge.encrypted - whether the draft holds private contents
+ * @returns {SpecDraft|OpenedSpecDraft}
+ */
+function finishDraft({ document, warnings, unresolvedRegions }, { VersionClass, encrypted }) {
+  const schema = VersionClass.validateSchema(document);
+  const errors = [...schema.errors];
+  let held = document;
+  if (schema.valid) {
+    try {
+      held = VersionClass.fromSubmission(document, encrypted ? { [PRIVATE_SUBMISSION]: true } : {}).toCanonical();
+    } catch (error) {
+      if (!(error instanceof ValidationError_ValidationError)) throw error;
+      errors.push(...error.errors);
+    }
+  }
+  errors.push(...unresolvedRegions.map(regionError));
+  const Draft = encrypted ? OpenedSpecDraft : SpecDraft;
+  return new Draft({ document: held, warnings, errors });
+}
+
+class SpecDraft {
+  #document;
+  #warnings;
+  #errors;
+
+  /**
+   * @param {Object} fields
+   * @param {Object} fields.document
+   * @param {string[]} fields.warnings - what the upgrade changed, for the owner to review
+   * @param {Array<Object>} fields.errors - ValidationError entries the owner must resolve
+   */
+  constructor({ document, warnings, errors }) {
+    this.#document = deepFreeze(structuredClone(document));
+    this.#warnings = Object.freeze([...warnings]);
+    this.#errors = deepFreeze(structuredClone(errors));
+    Object.freeze(this);
+  }
+
+  get version() { return this.#document.version; }
+  get name() { return this.#document.name; }
+  get owner() { return this.#document.owner; }
+
+  /** Whether the owner can sign the document as it stands. */
+  get complete() { return this.#errors.length === 0; }
+
+  // eslint-disable-next-line class-methods-use-this
+  get isEncrypted() { return false; }
+
+  get document() { return this.#document; }
+  get warnings() { return this.#warnings; }
+  get errors() { return this.#errors; }
+
+  toJSON() { return this.#document; }
+}
+
+class OpenedSpecDraft {
+  #document;
+  #warnings;
+  #errors;
+
+  /** @param {{document: Object, warnings: string[], errors: Array<Object>}} fields - as SpecDraft's */
+  constructor({ document, warnings, errors }) {
+    this.#document = deepFreeze(structuredClone(document));
+    this.#warnings = Object.freeze([...warnings]);
+    this.#errors = deepFreeze(structuredClone(errors));
+    Object.freeze(this);
+  }
+
+  get version() { return this.#document.version; }
+  get name() { return this.#document.name; }
+  get owner() { return this.#document.owner; }
+  get complete() { return this.#errors.length === 0; }
+
+  // eslint-disable-next-line class-methods-use-this
+  get isEncrypted() { return true; }
+
+  /** @throws {TypeError} always: a private draft has no wire form, and no JSON form either */
+  // eslint-disable-next-line class-methods-use-this
+  toJSON() {
+    throw new TypeError('OpenedSpecDraft: a private draft has no wire form; seal it with sealForView()');
+  }
+
+  /**
+   * The draft sealed to its owner's viewer key: `{ spec, warnings, errors }`,
+   * since a warning or an error can quote a private value.
+   *
+   * @param {Object} args
+   * @param {import('../transport/TransportCryptoProvider.js').TransportCryptoProvider} args.provider
+   * @param {Object} args.recipient - the viewer key the owner signed (OwnerAuthorizedViewerKey)
+   * @param {number} args.timestamp - Unix milliseconds; bound into the AAD with the draft's name
+   * @returns {Promise<import('../transport/TransportEnvelope.js').TransportEnvelope>}
+   */
+  async sealForView({ provider, recipient, timestamp }) {
+    const plaintext = new TextEncoder().encode(canonicalJson_canonicalJson({
+      spec: this.#document, warnings: this.#warnings, errors: this.#errors,
+    }));
+    return provider.seal({
+      plaintext, aad: buildSpecViewAad({ appName: this.name, timestamp }), recipient, info: SPEC_VIEW_INFO,
+    });
+  }
+}
+
+brandClass(SpecDraft, 'SpecDraft');
+brandClass(OpenedSpecDraft, 'OpenedSpecDraft');
+
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/FluxAppSpecBase.js
+
 
 
 
@@ -100525,6 +100853,60 @@ const VIEW_MECHANISM = Object.freeze({
 const REGISTRY_KEY = sharedKey('versionRegistry');
 const versionRegistry = globalThis[REGISTRY_KEY]
   ?? (globalThis[REGISTRY_KEY] = new Map());
+
+/**
+ * The upgrade from each version to the next, registered beside the version
+ * classes and held on globalThis for the same reason. Every version but the
+ * current one has an entry.
+ * @type {Map<number, function(FluxAppSpecBase, {confirmationHeight?: number, resolveStorageRef?: function(string): Promise<*>}):
+ *   Promise<{document: Object, warnings: string[], unresolvedRegions: Array<Object>, inlinedSecrets: boolean}>>}
+ */
+const MESSAGES_KEY = sharedKey('messageRegistry');
+/**
+ * How each version's message is built, registered beside the version classes
+ * and held on globalThis for the same reason: v9 here, v1-v8 by
+ * flux-spec-backend.
+ * @type {Map<number, {build: function(Object): Object, seal?: function(Object, Object): Promise<Object>}>}
+ */
+const messageRegistry = globalThis[MESSAGES_KEY]
+  ?? (globalThis[MESSAGES_KEY] = new Map());
+
+/**
+ * How a version's message is built, or undefined when nothing loaded has
+ * registered it.
+ *
+ * @param {number} version
+ * @returns {{build: function(Object): Object, seal?: function(Object, Object): Promise<Object>}|undefined}
+ */
+function messageBuilderFor(version) {
+  return messageRegistry.get(version);
+}
+
+const UPGRADES_KEY = sharedKey('upgradeRegistry');
+const upgradeRegistry = globalThis[UPGRADES_KEY]
+  ?? (globalThis[UPGRADES_KEY] = new Map());
+
+/**
+ * Upgrade a spec to a draft of the current version. The draft is private when
+ * the caller says the spec is, or when the upgrade inlined values a legacy spec
+ * kept in Flux Storage.
+ *
+ * @param {FluxAppSpecBase} spec
+ * @param {{confirmationHeight?: number, resolveStorageRef?: function(string): Promise<*>}} options
+ * @param {boolean} encrypted - whether the spec is a private app's
+ * @returns {Promise<import('./SpecDraft.js').SpecDraft|import('./SpecDraft.js').OpenedSpecDraft>}
+ */
+async function upgradeDraftOf(spec, { confirmationHeight, resolveStorageRef }, encrypted) {
+  const upgrade = upgradeRegistry.get(spec.version);
+  if (!upgrade) {
+    throw new Error(`upgradeDraft: a version ${spec.version} spec is the current version; there is nothing to upgrade it to`);
+  }
+  const upgraded = await upgrade(spec, { confirmationHeight, resolveStorageRef });
+  return finishDraft(upgraded, {
+    VersionClass: versionRegistry.get(upgraded.document.version),
+    encrypted: encrypted || upgraded.inlinedSecrets,
+  });
+}
 
 /**
  * Abstract base class for all Flux app spec versions.
@@ -100725,6 +101107,49 @@ class FluxAppSpecBase extends DomainObject {
    */
   static getVersionClass(version) {
     return versionRegistry.get(version);
+  }
+
+  /**
+   * Register how a version's message is built. Called beside registerVersion
+   * by each version.
+   *
+   * @param {number} version
+   * @param {Object} builder
+   * @param {function(Object): Object} builder.build - takes `{ type, spec,
+   *   timestamp, extend }` for a spec carried as it is, cleartext or already
+   *   sealed, and answers its unsigned message
+   * @param {function(Object, Object): Promise<Object>} [builder.seal] - takes
+   *   the same fields for a private spec and the seal its channel takes, and
+   *   answers its message with the spec sealed; absent for a version with no
+   *   private form
+   */
+  static registerMessage(version, builder) {
+    const existing = messageRegistry.get(version);
+    if (existing === builder) return;
+    if (existing) {
+      reportDuplicateCopy(`message for version ${version} registered twice`);
+      return;
+    }
+    messageRegistry.set(version, builder);
+  }
+
+  /**
+   * Register the upgrade from a version to the next. Called beside
+   * registerVersion by each version that has a successor.
+   *
+   * @param {number} version
+   * @param {function(FluxAppSpecBase, Object): Promise<Object>} upgrade - takes a
+   *   spec of `version` and `{ confirmationHeight, resolveStorageRef }`, answers
+   *   `{ document, warnings, unresolvedRegions, inlinedSecrets }`
+   */
+  static registerUpgrade(version, upgrade) {
+    const existing = upgradeRegistry.get(version);
+    if (existing === upgrade) return;
+    if (existing) {
+      reportDuplicateCopy(`upgrade from version ${version} registered twice`);
+      return;
+    }
+    upgradeRegistry.set(version, upgrade);
   }
 
   // ── Construction ────────────────────────────────────────────────────────
@@ -101023,6 +101448,24 @@ class FluxAppSpecBase extends DomainObject {
    */
   cancellation() {
     throw new Error('Not implemented: cancellation');
+  }
+
+  /**
+   * This spec upgraded to a draft of the current version, for its owner to
+   * finish and sign. A `SpecDraft`, or an `OpenedSpecDraft` when the upgrade
+   * inlined values the spec kept in Flux Storage: those were kept off chain
+   * because they are secret.
+   *
+   * @param {Object} [options]
+   * @param {number} [options.confirmationHeight] - the height the spec was last
+   *   confirmed at; required for a spec that states its term in blocks
+   * @param {function(string): Promise<*>} [options.resolveStorageRef] - fetches
+   *   the payload a Flux Storage link holds; required for a spec that has one
+   * @returns {Promise<import('./SpecDraft.js').SpecDraft|import('./SpecDraft.js').OpenedSpecDraft>}
+   * @throws {Error} for the current version, and for a spec with no faithful form in the next
+   */
+  upgradeDraft(options = {}) {
+    return upgradeDraftOf(this, options, false);
   }
 
   get placement() { return this._field('placement'); }
@@ -106370,7 +106813,8 @@ function componentDependencyEdges(components) {
           "minLength": 1,
           "maxLength": 384,
           "default": null,
-          "description": "Component description. null = no description. Cap is 384 (vs the 256 top-level app description) to carry forward longer legacy component descriptions, which v1-v8 left unbounded",
+          "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$",
+          "description": "Component description. null = no description. At most 384 characters, for marketplace templates whose component descriptions run past the app description's 256. Excludes NUL and the C0/C1 control characters other than tab and newline, as the app description does.",
         },
         "image": {
           "type": "string",
@@ -108396,6 +108840,7 @@ function componentDependencyEdges(components) {
           "type": ["string", "null"],
           "minLength": 1,
           "maxLength": 384,
+          "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f]*$",
         },
         "image": {
           "type": "string",
@@ -109561,6 +110006,289 @@ function componentDependencyEdges(components) {
   }
 });
 
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/digest.js
+
+
+
+/**
+ * A SHA-256 digest as this library writes it: 64 lowercase hex characters.
+ *
+ * `FluxAppSpecBase.contentHash()` and `envelopeHash()` both produce exactly
+ * this, and everything that concatenates digests without a separator — the
+ * attestation payload, the v2 signature payload — depends on the width and the
+ * alphabet being fixed. One definition, so the producers and every checker
+ * agree by construction.
+ */
+const DIGEST_HEX = /^[0-9a-f]{64}$/;
+
+/** @returns {boolean} */
+function isDigest(value) {
+  return typeof value === 'string' && DIGEST_HEX.test(value);
+}
+
+/**
+ * Refuse a non-digest where the caller is library code. A TypeError, because a
+ * builder handed something that is not a digest is our bug, not the sender's.
+ *
+ * @param {*} value
+ * @param {string} name - what the caller called it, for the message
+ */
+function assertDigest(value, name) {
+  if (!isDigest(value)) {
+    throw new TypeError(`${name} must be a 64-character lowercase hex SHA-256 digest`);
+  }
+}
+
+/**
+ * Refuse a non-digest `contentHash` where the value arrived on the wire. A
+ * ValidationError, because a message whose hash is missing or malformed is the
+ * sender's fault and the consumer's answer is to reject it, not to alarm.
+ *
+ * Why the event classes need this at all: a v2 signature payload is
+ * `type + version + contentHash + timestamp + extend`, built by string
+ * concatenation, so an event whose hash is null signs the literal text "null".
+ * For a cleartext spec the constructor's reconcile already refused a WRONG
+ * hash; for a sealed spec that reconcile is deferred to after decrypt, and
+ * nothing refused an absent one.
+ *
+ * Three codes for three shapes, so the failure says which. Identity is
+ * (code, path), so `MISSING_FIELD` at ['contentHash'] is one failure however
+ * many classes raise it.
+ *
+ * @param {*} value
+ */
+function assertContentHashDigest(value) {
+  if (value === undefined || value === null) {
+    throw new ValidationError_ValidationError([{
+      path: ['contentHash'],
+      code: errorCodes_CODES.MISSING_FIELD,
+      message: 'contentHash is missing',
+    }]);
+  }
+  if (typeof value !== 'string') {
+    throw new ValidationError_ValidationError([{
+      path: ['contentHash'],
+      code: errorCodes_CODES.WRONG_TYPE,
+      message: 'contentHash must be a string',
+      meta: { expected: 'string', actual: typeof value },
+    }]);
+  }
+  if (!DIGEST_HEX.test(value)) {
+    throw new ValidationError_ValidationError([{
+      path: ['contentHash'],
+      code: errorCodes_CODES.INVALID_VALUE,
+      message: 'contentHash must be a 64-character lowercase hex SHA-256 digest',
+      meta: { expectedLength: 64, expectedPattern: DIGEST_HEX.source, length: value.length },
+      value,
+    }]);
+  }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/event/assertSignature.js
+/**
+ * Refuses a signature that is not a non-empty string: a submission without one
+ * is a message no node can attribute.
+ *
+ * @param {*} signature
+ * @param {string} owner - the class asking, for the message
+ */
+function assertSignature(signature, owner) {
+  if (typeof signature !== 'string' || signature === '') {
+    throw new TypeError(`${owner}.submission: signature must be a non-empty string`);
+  }
+}
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/event/AppEvent.js
+
+
+
+
+
+/**
+ * AppEvent — unsigned app event (stage 1 of the three-stage lifecycle).
+ *
+ * Represents the intent: what operation (register/update), which spec,
+ * and whether time is being purchased (extend flag). This is what the
+ * frontend constructs before signing.
+ *
+ * Lifecycle:
+ *   AppEvent → sign → SignedAppEvent → chain confirms → ConfirmedAppEvent
+ */
+class AppEvent {
+  #type;
+  #spec;
+  #version;
+  #contentHash;
+  #timestamp;
+  #extend;
+  #sealedSpecification = null;
+
+  /**
+   * @param {Object} fields
+   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
+   * @param {Object} fields.spec - a cleartext FluxAppSpecV9, or the OpenedSpec of a private one
+   * @param {number} fields.version - Envelope version (2 for v9)
+   * @param {string} fields.contentHash - SHA-256 of canonical spec JSON
+   * @param {number} fields.timestamp - Milliseconds since epoch
+   * @param {boolean} [fields.extend] - True = pay for TTL, false = config only.
+   *   Required to be true on a registration, which always pays TTL; defaults
+   *   to false on an update.
+   */
+  constructor(fields) {
+    // The event carries the spec its signature authorises; a value that cannot
+    // answer for its content is not a spec of any version.
+    if (!fields.spec || typeof fields.spec.contentHash !== 'function') {
+      throw new Error('AppEvent: spec must be a spec instance');
+    }
+    this.#type = fields.type;
+    this.#spec = fields.spec;
+    this.#version = fields.version;
+    this.#contentHash = fields.contentHash;
+    this.#timestamp = fields.timestamp;
+    this.#extend = fields.extend === undefined ? false : fields.extend;
+
+    if (this.#type === 'fluxappregister' && this.#extend !== true) {
+      throw new Error('AppEvent: registration must have extend=true');
+    }
+    // The payload below is built by concatenation, so a hash that is not a
+    // digest would be signed as the text "null". Refused here, at the one
+    // door every construction path goes through.
+    assertContentHashDigest(this.#contentHash);
+
+    Object.freeze(this);
+  }
+
+  /**
+   * The unsigned message that registers or updates an app with `spec`, signed
+   * over its content hash.
+   *
+   * @throws {TypeError} for a sealed container, which has no content hash an owner can sign
+   *
+   * @param {Object} fields
+   * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
+   * @param {Object} fields.spec - a cleartext spec, or the OpenedSpec of a private one
+   * @param {number} fields.timestamp - milliseconds since epoch
+   * @param {boolean} [fields.extend]
+   * @returns {AppEvent}
+   */
+  static of({
+    type, spec, timestamp, extend,
+  }) {
+    // A sealed container answers null, because the hash is over the cleartext it
+    // hides, and null is not something an owner can sign: the owner signs the
+    // cleartext and the node seals it afterwards.
+    const contentHash = spec.contentHash();
+    if (contentHash === null) {
+      throw new TypeError(
+        'AppEvent.of: a sealed container has no owner-signable content hash — '
+        + 'build the message from the cleartext spec or its OpenedSpec',
+      );
+    }
+    return new AppEvent({
+      type, spec, version: 2, contentHash, timestamp, extend,
+    });
+  }
+
+  get type() { return this.#type; }
+  get version() { return this.#version; }
+  get spec() { return this.#spec; }
+  get contentHash() { return this.#contentHash; }
+  get timestamp() { return this.#timestamp; }
+  get extend() { return this.#extend; }
+
+  get isRegistration() { return this.#type === 'fluxappregister'; }
+  get isUpdate() { return this.#type === 'fluxappupdate'; }
+
+  get isEncrypted() { return this.#spec.isEncrypted; }
+
+  /**
+   * Build the signature payload.
+   * type + "2" + contentHash + timestamp + (extend ? "1" : "0")
+   */
+  get signaturePayload() {
+    return buildSignaturePayloadV2(
+      this.#type, this.#version, this.#contentHash, this.#timestamp, this.#extend,
+    );
+  }
+
+  /**
+   * The message a node takes at its register or update door: this event with
+   * the owner's signature over `signaturePayload`, its spec in the sparse form
+   * a submission carries.
+   *
+   * @param {string} signature - the owner's signature, base64
+   * @returns {{type: string, version: number, appSpecification: Object,
+   *   contentHash: string, timestamp: number, extend: boolean, signature: string}}
+   */
+  submission(signature) {
+    assertSignature(signature, 'AppEvent');
+    return { ...this.verifyRequest(), signature };
+  }
+
+  /**
+   * What a node's verify route takes to check this message before it is
+   * signed: the submission without its signature.
+   *
+   * @returns {{type: string, version: number, appSpecification: Object,
+   *   contentHash: string, timestamp: number, extend: boolean}}
+   */
+  verifyRequest() {
+    return {
+      type: this.#type,
+      version: this.#version,
+      appSpecification: this.#wireSpecification(),
+      contentHash: this.#contentHash,
+      timestamp: this.#timestamp,
+      extend: this.#extend,
+    };
+  }
+
+  /**
+   * This message with its private spec sealed to a node key the network
+   * attested, bound to the message's content hash, time and type. The sealed
+   * message's bodies carry `{ name, owner, transportEncrypted }` and nothing
+   * else of the spec.
+   *
+   * @param {import('../transport/TransportCryptoProvider.js').TransportCryptoProvider} provider
+   * @param {import('../transport/recipient.js').AttestedTransportKey} recipient
+   * @returns {Promise<AppEvent>}
+   */
+  async sealedTo(provider, recipient) {
+    if (typeof this.#spec.sealForTransport !== 'function') {
+      throw new Error('AppEvent.sealedTo: only a private spec (an OpenedSpec) is sealed for transport');
+    }
+    if (this.#sealedSpecification !== null) {
+      throw new Error('AppEvent.sealedTo: this message is already sealed');
+    }
+    const envelope = await this.#spec.sealForTransport({
+      provider,
+      recipient,
+      aad: buildTransportAad({ contentHash: this.#contentHash, timestamp: this.#timestamp, type: this.#type }),
+    });
+    const sealed = new AppEvent({
+      type: this.#type,
+      spec: this.#spec,
+      version: this.#version,
+      contentHash: this.#contentHash,
+      timestamp: this.#timestamp,
+      extend: this.#extend,
+    });
+    sealed.#sealedSpecification = Object.freeze({
+      name: this.#spec.name, owner: this.#spec.owner, transportEncrypted: envelope.toJSON(),
+    });
+    return sealed;
+  }
+
+  /** The spec as this message carries it: sparse in the clear, or sealed for a private app. */
+  #wireSpecification() {
+    if (this.#sealedSpecification !== null) return this.#sealedSpecification;
+    if (this.#spec.isEncrypted) {
+      throw new Error('AppEvent: a private spec is carried sealed; build its message with appEventFor and a seal');
+    }
+    return this.#spec.serialize();
+  }
+}
+
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/FluxAppSpecV9.js
 
 
@@ -109595,6 +110323,7 @@ function componentDependencyEdges(components) {
 // Schemas are .js modules (export default) rather than .json so the library
 // imports cleanly in both Node (16+) and browser bundlers, with no import
 // attributes (which would raise the Node floor) and no createRequire.
+
 
 
 
@@ -111671,6 +112400,10 @@ class FluxAppSpecV9 extends FluxAppSpecBase {
 }
 
 FluxAppSpecBase.registerVersion(FluxAppSpecV9);
+FluxAppSpecBase.registerMessage(FluxAppSpecV9.specVersion, {
+  build: (fields) => AppEvent.of(fields),
+  seal: (fields, { provider, recipient }) => AppEvent.of(fields).sealedTo(provider, recipient),
+});
 
 // ── matchesTemplate helpers ─────────────────────────────────────────────
 
@@ -112213,139 +112946,9 @@ const RenewalVerdict = Object.freeze({
   CHANGED: 'changed',
 });
 
-;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/constants.js
-/**
- * Transport encryption constants.
- *
- * Centralised here so frontend (seal) and backend (open) never drift. Every
- * value is also a canonical string that appears in the on-wire protocol —
- * changing any of these is a wire-level breaking change and must bump a
- * `_vN` suffix.
- */
-
-/**
- * HPKE suite identifier carried in TransportEnvelope.algorithm. Names the
- * primitives only — both transport legs use the same suite:
- *
- *   KEM  = DHKEM(X25519, HKDF-SHA256)  (IANA kem_id  = 0x0020)
- *   KDF  = HKDF-SHA256                 (IANA kdf_id  = 0x0001)
- *   AEAD = AES-256-GCM                 (IANA aead_id = 0x0002)
- *
- * Submission (frontend → node) uses HPKE in EXPORT mode: the suite agrees a
- * shared secret, `export()` derives a 32-byte symmetric key under
- * TRANSPORT_EXPORT_LABEL, and the spec is AES-256-GCM'd locally — so the
- * envelope carries an explicit `nonce`. View (node → frontend) uses HPKE
- * single-shot seal, which manages its own nonce internally (no envelope nonce).
- *
- * If a new suite is introduced, define a separate constant with a new `_v*`
- * suffix; do not overload this one.
- */
-const TRANSPORT_ALGORITHM = 'HPKE-X25519-HKDF-SHA256-AES256GCM';
-
-/**
- * HPKE `info` parameter for the app-submission direction (frontend → node).
- *
- * Acts as a protocol-wide domain separator inside HPKE's KDF schedule, so a
- * ciphertext sealed under this info cannot be opened under another info
- * even with the same recipient keypair.
- */
-const TRANSPORT_INFO = 'FLUX_APP_TRANSPORT_v1';
-
-// consensus: content-locator-aad-ref
-/**
- * The fixed AAD `ref` for a blob-locator-derivation request (frontend → node).
- *
- * The frontend seals the plaintext `contentHash` (the fingerprint the locator
- * scheme hides) toward the node's per-app transport key and POSTs it to derive
- * the blob's locator — the `contentHash` never travels in the clear. This `ref`
- * is the AAD context (via `buildContentTransportAad`) that both sides bind, so a
- * captured locator request can't be opened as a submission part (whose ref is a
- * `sha256:<hex>` blob hash or `manifest:v<n>`) and vice-versa. Frontend (seal)
- * and node (open) MUST use this exact value — that drift-safety is why it lives
- * here, the same reason the manifest's canonical form does.
- */
-const CONTENT_LOCATOR_AAD_REF = 'bloblocator';
-
-/**
- * What a sealed submission is for, bound into its AAD as `type`.
- *
- * A blob sealed for one purpose cannot be opened as another: an image check
- * cannot be replayed as a registration, nor a registration as an update. The
- * register and update values are the message type the owner signs, so the node
- * binds the signed type directly.
- */
-const TRANSPORT_PURPOSE = Object.freeze({
-  REGISTER: 'fluxappregister',
-  UPDATE: 'fluxappupdate',
-  PREFLIGHT: 'fluxapppreflight',
-});
-
-/**
- * HPKE `export()` label for the submission direction (frontend → node).
- *
- * In export mode the sender and the node-side receiver each derive the same
- * 32-byte symmetric key by exporting from their HPKE context under this label;
- * the bulk spec is then AES-256-GCM'd locally on each side. This is DISTINCT
- * from TRANSPORT_INFO above — `info` is the HPKE context domain separator
- * (createSenderContext / OSSL_HPKE setup), while this is the key-derivation
- * label fed to `export()`. They must each match the node-side derivation
- * exactly; a swap silently yields a wrong key and an AEAD auth failure with no
- * other symptom.
- */
-const TRANSPORT_EXPORT_LABEL = 'FLUX_TRANSPORT_v1';
-
-/**
- * HPKE `info` parameter for the spec-view direction (node → frontend).
- *
- * Distinct from TRANSPORT_INFO so a submission-direction ciphertext cannot
- * be replayed as a view-direction response and vice versa.
- */
-const SPEC_VIEW_INFO = 'FLUX_APP_SPEC_VIEW_v1';
-
-/**
- * Domain separator prefix used inside the transport-pubkey attestation
- * message (the thing the benchmark channel signs with the network
- * attestation key).
- *
- * Distinct from the ConfirmedAppEvent attestation format so that a signature
- * valid in one context cannot be replayed in the other — the prefixes
- * give the two messages non-overlapping byte layouts. The same attestation
- * key signs several distinct message types, so each one carries its own
- * prefix.
- */
-const TRANSPORT_ATTEST_DOMAIN = 'FLUX_TRANSPORT_PUBKEY_v1';
-
-/**
- * Recommended freshness window for a transport-pubkey attestation: 24 hours.
- *
- * A recommendation, not a default — `verifyTransportPubkeyAttestation` requires
- * the caller to state a window, so this is something to reach for rather than
- * something anyone gets by saying nothing.
- *
- * Sized against where the check runs. The consumer is a browser, and a browser
- * whose clock is wrong by more than a day cannot complete a TLS handshake in the
- * first place — certificate validity is checked against that same clock — so it
- * could never have reached a node to fetch the attestation. A day is therefore
- * wide enough that no browser able to make the request will trip it, while still
- * meaning a captured attestation is not good indefinitely.
- */
-const TRANSPORT_ATTESTATION_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Expected byte lengths for validation. Used by TransportEnvelope and the
- * attestation helpers so malformed inputs fail early rather than inside
- * crypto primitives with opaque errors.
- */
-const X25519_PUBKEY_BYTES = 32;
-const ED25519_SIGNATURE_BYTES = 64;
-const ED25519_PUBKEY_BYTES = 32;
-const AES_GCM_TAG_BYTES = 16;
-// AES-256-GCM nonce length for the export-mode submission leg. Mirrors the
-// node-side aeadCrypto NONCE_BYTES so the envelope `nonce` validates identically
-// on both ends of the channel.
-const AES_GCM_NONCE_BYTES = 12;
-
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/spec/OpenedSpec.js
+
+
 
 
 
@@ -112369,6 +112972,7 @@ const sealedForms = new Map();
  *
  * - `.seal(provider)` → the spec sealed for storage, by the version's sealed class
  * - `.sealForTransport(...)` → the spec sealed to an attested node key, for submission
+ * - `.sealForView(...)` → the canonical form sealed to the owner's viewer key
  * - `.validateContents()` → run the version's rules without producing a blob
  *
  * **The raw instance does not leave, so there is nothing here to serialize.**
@@ -112544,9 +113148,9 @@ class OpenedSpec {
   // while `serialize()` stays sealed.
   contentHash() { return this.#spec.contentHash(); }
 
-  /** @throws {TypeError} always: a decrypted spec has no wire form, and no JSON form either */
+  /** @throws {TypeError} always: a private spec has no wire form, and no JSON form either */
   toJSON() {
-    throw new TypeError('OpenedSpec: a decrypted spec has no wire form; reencrypt it, or hash its toCanonical()');
+    throw new TypeError('OpenedSpec: a private spec has no wire form; seal it, or hash its toCanonical()');
   }
 
   /**
@@ -112673,6 +113277,17 @@ class OpenedSpec {
   }
 
   /**
+   * This spec upgraded to a draft of the current version, private as this one
+   * is: an `OpenedSpecDraft`, whose one route to bytes is its view seal.
+   *
+   * @param {Object} [options] - as FluxAppSpecBase.upgradeDraft takes them
+   * @returns {Promise<import('./SpecDraft.js').OpenedSpecDraft>}
+   */
+  upgradeDraft(options = {}) {
+    return upgradeDraftOf(this.#spec, options, true);
+  }
+
+  /**
    * This spec sealed for storage: by the sealed spec it was opened from,
    * keeping that spec's metadata, or for a new private spec by the sealed class
    * its channel stores it as. A route from the contents to bytes that produces
@@ -112712,9 +113327,77 @@ class OpenedSpec {
       plaintext, aad, recipient, info: TRANSPORT_INFO,
     });
   }
+
+  /**
+   * This spec's canonical form sealed to the viewer key its owner signed: what
+   * a node answers an owner who asks to read their private app.
+   *
+   * @param {Object} args
+   * @param {import('../transport/TransportCryptoProvider.js').TransportCryptoProvider} args.provider
+   * @param {Object} args.recipient - the viewer key the owner signed (OwnerAuthorizedViewerKey)
+   * @param {number} args.timestamp - Unix milliseconds; bound into the AAD with the app's name
+   * @returns {Promise<import('../transport/TransportEnvelope.js').TransportEnvelope>}
+   */
+  async sealForView({ provider, recipient, timestamp }) {
+    const plaintext = new TextEncoder().encode(canonicalJson_canonicalJson(this.#spec.toCanonical()));
+    return provider.seal({
+      plaintext, aad: buildSpecViewAad({ appName: this.#spec.name, timestamp }), recipient, info: SPEC_VIEW_INFO,
+    });
+  }
 }
 
 brandClass(OpenedSpec, 'OpenedSpec');
+
+;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/event/appEventFor.js
+
+
+/**
+ * The unsigned message that registers or updates an app with `spec`, built as
+ * its version registered (FluxAppSpecBase.registerMessage): an AppEvent
+ * (envelope version 2) for v9, registered here; an AppEventLegacy (envelope
+ * version 1) for v1-v8, registered by flux-spec-backend. Either answers
+ * `signaturePayload`, the text the owner signs, `verifyRequest()`, what a node
+ * checks it with first, and `submission(signature)`, the message a node takes.
+ *
+ * A private spec — the OpenedSpec of one — is sealed as its message is built,
+ * through the channel its version's private form travels, so its message
+ * carries the sealed spec and nothing that would publish its contents.
+ *
+ * @param {Object} fields
+ * @param {string} fields.type - "fluxappregister" or "fluxappupdate"
+ * @param {Object} fields.spec - a cleartext spec, or the OpenedSpec of a private one
+ * @param {number} fields.timestamp - milliseconds since epoch
+ * @param {boolean} [fields.extend] - whether a v9+ message buys a new term;
+ *   true on a registration. A v1-v8 message has no such flag.
+ * @param {{provider: Object, recipient?: Object}} [fields.seal] - for a private
+ *   spec, the seal its channel takes: under the enterprise key an
+ *   EnterpriseSealProvider for the node key the app is sealed to; under the
+ *   HPKE view a TransportCryptoProvider and the AttestedTransportKey it seals to
+ * @returns {Promise<Object>} the version's unsigned message
+ */
+async function appEventFor({
+  type, spec, timestamp, extend, seal,
+}) {
+  const builder = messageBuilderFor(spec.version);
+  if (!builder) {
+    throw new Error(
+      `appEventFor: no message is registered for a version ${spec.version} spec; `
+      + 'v1-v8 messages are registered by @runonflux/flux-spec-backend',
+    );
+  }
+  const fields = {
+    type, spec, timestamp, extend,
+  };
+  if (!(spec.isEncrypted && !spec.sealed)) {
+    if (seal !== undefined) throw new Error('appEventFor: only a private spec is sealed');
+    return builder.build(fields);
+  }
+  if (!builder.seal) throw new Error(`appEventFor: no seal for a spec viewed by ${spec.viewMechanism}`);
+  if (seal === undefined) {
+    throw new Error('appEventFor: a private spec is carried sealed; pass the seal its viewMechanism takes');
+  }
+  return builder.seal(fields, seal);
+}
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/UpdatePolicy.js
 
@@ -113067,110 +113750,6 @@ class TransportEnvelope {
       ciphertext: base64ToBytes(obj.ciphertext),
     });
   }
-}
-
-;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/aad.js
-
-
-
-
-/**
- * Build the Additional Authenticated Data (AAD) bound to a transport
- * submission's HPKE ciphertext.
- *
- * The AAD cryptographically binds the outer, cleartext submission metadata
- * (`contentHash`, `timestamp`, `type`) to the sealed spec. If any of those
- * fields are modified in transit, HPKE-Open fails with an AEAD error
- * before the backend touches the decrypted payload. Without this binding,
- * a man-in-the-middle who could not decrypt the ciphertext could still
- * tamper with the outer metadata and the backend would act on the
- * tampered values.
- *
- * The frontend constructs this AAD when sealing; the backend reconstructs
- * it byte-for-byte before opening. Byte-level agreement is the whole
- * point — `canonicalJson` guarantees identical bytes regardless of input
- * field order.
- *
- * @param {Object} fields
- * @param {string} fields.contentHash - 64-char lowercase hex SHA-256 over canonical spec.
- * @param {number} fields.timestamp   - Unix milliseconds (ConfirmedAppEvent timestamp field).
- * @param {string} fields.type        - one of TRANSPORT_PURPOSE.
- * @returns {Uint8Array} Canonical UTF-8 bytes of the AAD JSON.
- */
-function buildTransportAad({ contentHash, timestamp, type }) {
-  if (typeof contentHash !== 'string' || contentHash.length === 0) {
-    throw new Error('buildTransportAad: contentHash must be a non-empty string');
-  }
-  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-    throw new Error('buildTransportAad: timestamp must be a finite number');
-  }
-  if (!Object.values(TRANSPORT_PURPOSE).includes(type)) {
-    throw new Error('buildTransportAad: type must be one of TRANSPORT_PURPOSE');
-  }
-
-  return (0,utils/* utf8ToBytes */.AI)(canonicalJson_canonicalJson({ contentHash, timestamp, type }));
-}
-
-/**
- * Build the AAD bound to a spec-VIEW HPKE ciphertext (backend → frontend
- * direction): the encrypted-spec view and the `appconvert` response both seal
- * the cleartext spec toward the frontend's ephemeral pubkey under the
- * `FLUX_APP_SPEC_VIEW_v1` info string.
- *
- * The AAD binds the cleartext response metadata (`appName`, `timestamp`) to the
- * sealed spec, so tampering with either breaks HPKE-Open before the frontend
- * touches the payload. The backend constructs it when sealing; the frontend
- * reconstructs it byte-for-byte before opening — `canonicalJson` guarantees
- * identical bytes regardless of field order.
- *
- * @param {Object} fields
- * @param {string} fields.appName   - Application name (cleartext in the response).
- * @param {number} fields.timestamp - Unix milliseconds the response was sealed.
- * @returns {Uint8Array} Canonical UTF-8 bytes of the AAD JSON.
- */
-function buildSpecViewAad({ appName, timestamp }) {
-  if (typeof appName !== 'string' || appName.length === 0) {
-    throw new Error('buildSpecViewAad: appName must be a non-empty string');
-  }
-  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-    throw new Error('buildSpecViewAad: timestamp must be a finite number');
-  }
-
-  return (0,utils/* utf8ToBytes */.AI)(canonicalJson_canonicalJson({ appName, timestamp }));
-}
-
-/**
- * Build the AAD bound to a CONTENT transport envelope (frontend → node
- * submission direction): a content app is always encrypted, so every content
- * part — each blob and the manifest — is HPKE-sealed toward the node's per-app
- * transport key exactly like the spec, never sent in the clear.
- *
- * `ref` ties the envelope to the specific content it carries: the blob's plaintext
- * `contentHash` for a blob part, or `manifest:v<version>` for the manifest part. So
- * a captured content envelope can't be replayed for a different app, a different
- * blob, or an older manifest version, and a mislabeled multipart part fails to open
- * (defense in depth over the plaintext sha256 / owner-signature checks). The
- * frontend constructs this when sealing; the node reconstructs it byte-for-byte
- * before opening — `canonicalJson` guarantees identical bytes.
- *
- * @param {Object} fields
- * @param {string} fields.appName   - application name (cleartext; derives the transport key).
- * @param {string} fields.ref       - content reference: a `sha256:<hex>` blob hash or `manifest:v<n>`.
- * @param {number} fields.timestamp - submission timestamp the owner signed under.
- * @returns {Uint8Array} Canonical UTF-8 bytes of the AAD JSON.
- */
-function buildContentTransportAad({ appName, ref, timestamp }) {
-  if (typeof appName !== 'string' || appName.length === 0) {
-    throw new Error('buildContentTransportAad: appName must be a non-empty string');
-  }
-  if (typeof ref !== 'string' || ref.length === 0) {
-    throw new Error('buildContentTransportAad: ref must be a non-empty string');
-  }
-  if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) {
-    throw new Error('buildContentTransportAad: timestamp must be a finite number');
-  }
-
-  return utf8ToBytes(canonicalJson({ appName, ref, timestamp }));
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/transport/recipient.js
@@ -113980,6 +114559,11 @@ function btcMagicHash(message) {
 }
 
 ;// CONCATENATED MODULE: ../flux-spec/packages/spec/src/index.js
+
+
+
+
+
 
 
 

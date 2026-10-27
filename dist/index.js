@@ -49083,6 +49083,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   appLocations: () => (/* reexport */ appLocations),
   appPublicKey: () => (/* reexport */ appPublicKey),
   chainTip: () => (/* reexport */ chainTip),
+  check: () => (/* reexport */ check),
   consensusMinimumFlux: () => (/* reexport */ consensusMinimumFlux),
   createSession: () => (/* reexport */ createSession),
   currentSession: () => (/* reexport */ currentSession),
@@ -67243,8 +67244,9 @@ function consensusMinimumFlux(spec, context) {
  * message's signed time: the node quotes it for that time and exactly that is
  * paid, mined before the quote's `payBy`.
  *
- * `plan` stamps nothing and holds no message: it checks the spec, has a node
- * verify it and prices a message signed at that moment. `execute` stamps the
+ * `check` stamps nothing and holds no message: it checks the spec, has a node
+ * verify it and prices a message signed at that moment. `plan` is a check
+ * with the payer's balance beside it. `execute` stamps the
  * message's time, builds and seals it, prices it at that time, and signs,
  * submits and pays it, so a plan can be kept for any time before it is run.
  */
@@ -67377,6 +67379,7 @@ async function openPublishedSpec(settings, owner, published, log = () => { }) {
     }
     throw new Error(`No node could open ${published.name}: ${lastError instanceof Error ? lastError.message : String(lastError)}. Try again in a minute.`);
 }
+const fluxIdOf = (owner) => (typeof owner === 'string' ? owner : owner.fluxId);
 /**
  * The seal a private spec's message takes on `node`, by its view mechanism: the
  * node key the app is sealed to under the enterprise key; a fresh transport
@@ -67387,6 +67390,9 @@ async function sealOn(node, spec, owner, chain) {
     if (!spec.isEncrypted)
         return undefined;
     if (spec.viewMechanism === spec_src/* VIEW_MECHANISM */.YaE.ENTERPRISE_KEY) {
+        if (typeof owner === 'string') {
+            throw new Error(`${spec.name} is a private v8 spec, sealed to a key a node gives only its owner's session; check it with the owner's key.`);
+        }
         const key = await appPublicKey(node, await currentSession(owner), spec.owner, spec.name);
         return { provider: await EnterpriseSealProvider.fromPublicKey(key) };
     }
@@ -67449,18 +67455,19 @@ function unifiedQuote(price, spec, height) {
     };
 }
 /**
- * Everything needed to decide whether a deployment can proceed, without
- * signing, spending or broadcasting anything. `input` is the complete cleartext
- * specification, owned by the owner signer's Flux ID; flux-spec judges it at
- * the chain's current height and throws its ValidationError when it is refused.
- * With `private` it is validated as a private spec and every message for it is
- * sealed for the network. `extend` has an update buy a new term.
+ * A spec checked against the network, without signing, spending or
+ * broadcasting anything: verified by a node as its submission would be, and
+ * priced. `input` is the complete cleartext specification, owned by `owner`;
+ * flux-spec judges it at the chain's current height and throws its
+ * ValidationError when it is refused. With `private` it is validated as a
+ * private spec and every message for it is sealed for the network. `extend`
+ * has an update buy a new term.
  */
-async function plan(settings, signers, input, options = {}) {
+async function check(settings, owner, input, options = {}) {
     const { log = () => { } } = options;
     const isPrivate = options.private === true;
     const lb = api(settings);
-    const document = { ...input, owner: signers.owner.fluxId };
+    const document = { ...input, owner: fluxIdOf(owner) };
     const { blocks: height } = await lb.get('/daemon/getinfo', {
         timeoutMs: 20000,
     });
@@ -67473,7 +67480,7 @@ async function plan(settings, signers, input, options = {}) {
         selectNodes(settings, { arcane: isPrivate, log }),
     ]);
     const action = previous ? 'update' : 'register';
-    if (previous && previous.owner !== signers.owner.fluxId) {
+    if (previous && previous.owner !== document.owner) {
         throw new Error(`${document.name} is already registered on the network by ${previous.owner}. Pick another name.`);
     }
     const extend = action === 'register' || options.extend === true;
@@ -67488,7 +67495,7 @@ async function plan(settings, signers, input, options = {}) {
             break;
         for (const attempt of await source()) {
             try {
-                const candidate = await messageAt(settings, signers.owner, attempt, { action, spec, extend }, plannedAt);
+                const candidate = await messageAt(settings, owner, attempt, { action, spec, extend }, plannedAt);
                 await verifyOn(attempt, spec, candidate);
                 message = candidate;
                 node = attempt;
@@ -67509,7 +67516,7 @@ async function plan(settings, signers, input, options = {}) {
         log('private specification sealed for the network');
     log(`node ${node.baseUrl} validated the specification (${action})`);
     const unified = spec.pricingModel === spec_src/* PricingModel */.OvP.UNIFIED;
-    const [quote, deployment, balance] = await Promise.all([
+    const [quote, deployment] = await Promise.all([
         unified
             ? unifiedPrice(node, message).then((price) => unifiedQuote(price, spec, height))
             : quoteFromNetwork(lb, message.verifyRequest(), {
@@ -67517,7 +67524,6 @@ async function plan(settings, signers, input, options = {}) {
                 height,
             }),
         lb.get('/apps/deploymentinformation', { timeoutMs: 30000 }),
-        explorer(settings).balance(signers.payer.address),
     ]);
     assertPaymentAddress(deployment, settings.chain, height);
     const warnings = [];
@@ -67543,12 +67549,25 @@ async function plan(settings, signers, input, options = {}) {
         consensusMinimumFlux: minimum,
         deployment,
         height,
-        payer: signers.payer.address,
-        balanceFlux: toFlux(balance.spendable),
         requiredFlux: toFlux(requiredSat),
-        funded: balance.spendable >= requiredSat,
         warnings,
         node,
+    };
+}
+/**
+ * Everything needed to decide whether a deployment can proceed: the check of
+ * `input` for the owner signer's Flux ID, and whether the payer can pay it.
+ */
+async function plan(settings, signers, input, options = {}) {
+    const [checked, balance] = await Promise.all([
+        check(settings, signers.owner, input, options),
+        explorer(settings).balance(signers.payer.address),
+    ]);
+    return {
+        ...checked,
+        payer: signers.payer.address,
+        balanceFlux: toFlux(balance.spendable),
+        funded: balance.spendable >= Math.round(checked.requiredFlux * SATOSHIS),
     };
 }
 /**

@@ -2,26 +2,15 @@
  * One run of the action: decide what the specification needs, price it, and in
  * deploy mode pay for it — never more than `max-flux`.
  *
- * flux-cloud and the GitHub Actions toolkit arrive as arguments, so a test can
+ * flux-apps-sdk and the GitHub Actions toolkit arrive as arguments, so a test can
  * drive a whole run without a network or a runner.
  */
 
 import { readFile } from 'fs/promises';
-import {
-  Chain,
-  FluxAppSpecBase,
-  OpenedSpec,
-  ValidationError,
-  ValidationPurpose,
-} from '@runonflux/flux-spec';
-import { RegisteredSpec } from '@runonflux/flux-spec-backend';
-import type * as FluxCloud from '@runonflux/flux-cloud';
-import type {
-  FluxCloudSettings,
-  OwnerSigner,
-  PublishedSpec,
-  SpecDocument,
-} from '@runonflux/flux-cloud';
+import { Chain, ValidationError, ValidationPurpose, type SpecDocument } from '@runonflux/flux-spec';
+import { RegisteredSpec, versionClassFor } from '@runonflux/flux-spec-backend';
+import type * as FluxAppsSdk from '@runonflux/flux-apps-sdk';
+import type { FluxAppsSettings, OwnerSigner, PublishedSpec } from '@runonflux/flux-apps-sdk';
 import { readInputs, type ActionInputs } from './inputs.js';
 import { decide, type Decision } from './decide.js';
 
@@ -42,9 +31,9 @@ export interface Core {
   };
 }
 
-/** The parts of @runonflux/flux-cloud a run uses. */
+/** The parts of @runonflux/flux-apps-sdk a run uses. */
 export type Cloud = Pick<
-  typeof FluxCloud,
+  typeof FluxAppsSdk,
   | 'MAINNET_ENDPOINTS'
   | 'api'
   | 'publishedSpec'
@@ -63,10 +52,10 @@ export interface Deps {
   read?: (path: string) => Promise<string>;
 }
 
-/** The highest spec version flux-cloud deploys. */
+/** The highest spec version flux-apps-sdk deploys. */
 const LATEST_DEPLOYABLE_VERSION = 9;
 
-function settingsFor(inputs: ActionInputs, cloud: Cloud): FluxCloudSettings {
+function settingsFor(inputs: ActionInputs, cloud: Cloud): FluxAppsSettings {
   const chain = Chain.named(inputs.chain);
   const mainnet = inputs.chain === 'main' ? cloud.MAINNET_ENDPOINTS : null;
   const apiUrl = inputs.apiUrl ?? mainnet?.apiUrl;
@@ -108,10 +97,12 @@ function localCanonical(
 ) {
   const blob = { ...doc, owner };
   const context = { purpose: ValidationPurpose.REGISTRATION, chain, height };
-  if (isPrivate) return OpenedSpec.fromSubmission(blob, context).toCanonical() ?? {};
-  const VersionClass = FluxAppSpecBase.getVersionClass(doc.version);
+  const VersionClass = versionClassFor(doc.version);
   if (!VersionClass) throw new Error(`flux-spec has no class for spec version ${doc.version}.`);
-  return VersionClass.fromSubmission(blob, context).toCanonical() ?? {};
+  const spec = isPrivate
+    ? VersionClass.fromPrivateSubmission(blob, context)
+    : VersionClass.fromSubmission(blob, context);
+  return spec.toCanonical() ?? {};
 }
 
 async function decideFor(
@@ -119,7 +110,7 @@ async function decideFor(
   owner: OwnerSigner,
   published: PublishedSpec | null,
   inputs: ActionInputs,
-  settings: FluxCloudSettings,
+  settings: FluxAppsSettings,
   cloud: Cloud,
   log: (m: string) => void,
 ): Promise<Decision> {

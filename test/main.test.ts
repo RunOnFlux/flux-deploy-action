@@ -1,14 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Chain } from '@runonflux/flux-spec';
-import { deserializeSpec } from '@runonflux/flux-spec-backend';
+import { Chain, ValidationPurpose } from '@runonflux/flux-spec';
+import { deserializeSpec, versionClassFor } from '@runonflux/flux-spec-backend';
 import {
   MAINNET_ENDPOINTS,
   generateIdentity,
   ownerSignerFromWif,
   paymentSignerFromWif,
-} from '@runonflux/flux-cloud';
-import type { PublishedSpec, SpecDocument } from '@runonflux/flux-cloud';
+} from '@runonflux/flux-apps-sdk';
+import type { SpecDocument } from '@runonflux/flux-spec';
+import type { PublishedSpec } from '@runonflux/flux-apps-sdk';
 import { run, type Cloud, type Core } from '../src/main.js';
 
 const OWNER = generateIdentity();
@@ -127,7 +128,7 @@ function fakeCore(inputs: Record<string, string>) {
   return { core, outputs, secrets, warnings, failed, written };
 }
 
-/** flux-cloud, answering from the state a test sets and recording what it is asked. */
+/** flux-apps-sdk, answering from the state a test sets and recording what it is asked. */
 function fakeCloud({
   current = null as PublishedSpec | null,
   /** What the owner reads back of `current`: `current` itself unless it is sealed. */
@@ -148,7 +149,14 @@ function fakeCloud({
     publishedSpec: (async () => current) as Cloud['publishedSpec'],
     openPublishedSpec: (async (...args: unknown[]) => {
       calls.openPublishedSpec!.push(args);
-      return deserializeSpec(opened ?? current!, { chain: MAINNET });
+      const sealed = typeof current?.enterprise === 'string' && current.enterprise !== '';
+      if (!sealed || opened === null) return deserializeSpec(current!, { chain: MAINNET });
+      // A private app reads back as its owner's OpenedSpec, as flux-apps-sdk opens it.
+      return versionClassFor(opened.version)!.fromPrivateSubmission(opened, {
+        purpose: ValidationPurpose.INSPECTION,
+        chain: MAINNET,
+        height: HEIGHT,
+      });
     }) as unknown as Cloud['openPublishedSpec'],
     chainTip: (async () => ({ height: tipHeight, time: 1_790_000_000 })) as Cloud['chainTip'],
     plan: (async (...args: unknown[]) => {
@@ -312,7 +320,7 @@ test('waits for the app when asked, against the message it replaces', async () =
   });
 });
 
-test('refuses a specification of a version flux-cloud cannot deploy', async () => {
+test('refuses a specification of a version flux-apps-sdk cannot deploy', async () => {
   const { core, failed } = fakeCore(KEYS);
   await run({ core, cloud: fakeCloud().cloud, read: read({ ...v8App(), version: 10 }) });
   assert.match(failed[0] ?? '', /version 10 specification; this action deploys versions 1 to 9/);
@@ -364,7 +372,7 @@ test('updates an app published in the clear that is to be private, and the other
     await run({ core, cloud, read: read(v8App()) });
     assert.deepEqual(failed, []);
     assert.equal(outputs.action, 'update');
-    assert.ok(written.some((line) => line === 'private'));
+    assert.ok(written.some((list) => list.split('\n').includes('private')));
   }
 });
 

@@ -2,7 +2,7 @@
 
 A GitHub Action that deploys a Flux app specification to the Flux network, keeps the app current with the specification in your repository, and renews it before its term ends.
 
-It deploys version 1 to 9 specifications through [`@runonflux/flux-cloud`](../flux-cloud); [flux-spec](../flux-spec) judges every specification. Pair it with `flux-import`, which writes a specification from a Compose file or a Helm chart.
+It deploys version 1 to 9 specifications through [`@runonflux/flux-apps-sdk`](../flux-apps-sdk); [flux-spec](../flux-spec) judges every specification. Pair it with `flux-import`, which writes a specification from a Compose file or a Helm chart.
 
 ## What a run does
 

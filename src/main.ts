@@ -7,7 +7,13 @@
  */
 
 import { readFile } from 'fs/promises';
-import { Chain, ValidationError, ValidationPurpose, type SpecDocument } from '@runonflux/flux-spec';
+import {
+  Chain,
+  UpdatePolicy,
+  ValidationError,
+  ValidationPurpose,
+  type SpecDocument,
+} from '@runonflux/flux-spec';
 import { RegisteredSpec, versionClassFor } from '@runonflux/flux-spec-backend';
 import type * as FluxAppsSdk from '@runonflux/flux-apps-sdk';
 import type { FluxAppsSettings, OwnerSigner, PublishedSpec } from '@runonflux/flux-apps-sdk';
@@ -83,10 +89,10 @@ function describe(error: unknown): string {
 }
 
 /**
- * flux-spec's canonical form of a document to deploy, owned by `owner`, judged
- * at `height`: a private one under the private rules, as an OpenedSpec.
+ * flux-spec's spec of a document to deploy, owned by `owner`, judged at
+ * `height`: a private one under the private rules, as an OpenedSpec.
  */
-function localCanonical(
+function localSpec(
   doc: SpecDocument,
   owner: string,
   chain: Chain,
@@ -100,7 +106,7 @@ function localCanonical(
   const spec = isPrivate
     ? VersionClass.fromPrivateSubmission(blob, context)
     : VersionClass.fromSubmission(blob, context);
-  return spec.toCanonical() ?? {};
+  return spec;
 }
 
 async function decideFor(
@@ -113,11 +119,13 @@ async function decideFor(
   log: (m: string) => void,
 ): Promise<Decision> {
   const tip = await cloud.chainTip(cloud.api(settings));
-  const local = localCanonical(doc, owner.fluxId, settings.chain, tip.height, inputs.private);
+  const spec = localSpec(doc, owner.fluxId, settings.chain, tip.height, inputs.private);
+  const local = spec.toCanonical() ?? {};
   if (!published) {
     return decide({
       local,
       published: null,
+      contentUnchanged: false,
       sealed: { local: inputs.private, published: false },
       secondsLeft: null,
       renewDays: inputs.renewDays,
@@ -128,6 +136,9 @@ async function decideFor(
   return decide({
     local,
     published: readable.toCanonical() ?? {},
+    // The term is the renewal's to change, not an edit: an update that keeps it
+    // publishes the blocks left, never the spec's own.
+    contentUnchanged: UpdatePolicy.contentUnchangedForRenewal(readable, spec),
     sealed: { local: inputs.private, published: registered.isEncrypted },
     secondsLeft: registered.remainingSeconds(tip.time, tip.height),
     renewDays: inputs.renewDays,

@@ -203,6 +203,15 @@ test('leaves an unchanged app with enough of its term alone: nothing is planned 
   assert.equal(calls.execute!.length, 0);
 });
 
+test('leaves an app alone whose published term alone differs, as an update that kept it publishes', async () => {
+  const { core, outputs, failed } = fakeCore({ ...KEYS, mode: 'deploy', 'max-flux': '50' });
+  const { cloud, calls } = fakeCloud({ current: published({ expire: MONTH_BLOCKS - 20_000 }) });
+  await run({ core, cloud, read: read(v8App()) });
+  assert.deepEqual(failed, []);
+  assert.equal(outputs.action, 'none');
+  assert.equal(calls.plan!.length, 0);
+});
+
 test('renews an unchanged app near the end of its term by submitting it again', async () => {
   const { core, outputs, failed } = fakeCore({ ...KEYS, mode: 'deploy', 'max-flux': '50' });
   // Five days of the month left.

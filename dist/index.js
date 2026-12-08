@@ -1,6 +1,809 @@
 import { createRequire as __WEBPACK_EXTERNAL_createRequire } from "module";
 /******/ var __webpack_modules__ = ({
 
+/***/ 8676:
+/***/ ((module, exports, __nccwpck_require__) => {
+
+/**
+ * This is the web browser implementation of `debug()`.
+ *
+ * Expose `debug()` as the module.
+ */
+
+exports = module.exports = __nccwpck_require__(6167);
+exports.log = log;
+exports.formatArgs = formatArgs;
+exports.save = save;
+exports.load = load;
+exports.useColors = useColors;
+exports.storage = 'undefined' != typeof chrome
+               && 'undefined' != typeof chrome.storage
+                  ? chrome.storage.local
+                  : localstorage();
+
+/**
+ * Colors.
+ */
+
+exports.colors = [
+  '#0000CC', '#0000FF', '#0033CC', '#0033FF', '#0066CC', '#0066FF', '#0099CC',
+  '#0099FF', '#00CC00', '#00CC33', '#00CC66', '#00CC99', '#00CCCC', '#00CCFF',
+  '#3300CC', '#3300FF', '#3333CC', '#3333FF', '#3366CC', '#3366FF', '#3399CC',
+  '#3399FF', '#33CC00', '#33CC33', '#33CC66', '#33CC99', '#33CCCC', '#33CCFF',
+  '#6600CC', '#6600FF', '#6633CC', '#6633FF', '#66CC00', '#66CC33', '#9900CC',
+  '#9900FF', '#9933CC', '#9933FF', '#99CC00', '#99CC33', '#CC0000', '#CC0033',
+  '#CC0066', '#CC0099', '#CC00CC', '#CC00FF', '#CC3300', '#CC3333', '#CC3366',
+  '#CC3399', '#CC33CC', '#CC33FF', '#CC6600', '#CC6633', '#CC9900', '#CC9933',
+  '#CCCC00', '#CCCC33', '#FF0000', '#FF0033', '#FF0066', '#FF0099', '#FF00CC',
+  '#FF00FF', '#FF3300', '#FF3333', '#FF3366', '#FF3399', '#FF33CC', '#FF33FF',
+  '#FF6600', '#FF6633', '#FF9900', '#FF9933', '#FFCC00', '#FFCC33'
+];
+
+/**
+ * Currently only WebKit-based Web Inspectors, Firefox >= v31,
+ * and the Firebug extension (any Firefox version) are known
+ * to support "%c" CSS customizations.
+ *
+ * TODO: add a `localStorage` variable to explicitly enable/disable colors
+ */
+
+function useColors() {
+  // NB: In an Electron preload script, document will be defined but not fully
+  // initialized. Since we know we're in Chrome, we'll just detect this case
+  // explicitly
+  if (typeof window !== 'undefined' && window.process && window.process.type === 'renderer') {
+    return true;
+  }
+
+  // Internet Explorer and Edge do not support colors.
+  if (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) {
+    return false;
+  }
+
+  // is webkit? http://stackoverflow.com/a/16459606/376773
+  // document is undefined in react-native: https://github.com/facebook/react-native/pull/1632
+  return (typeof document !== 'undefined' && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance) ||
+    // is firebug? http://stackoverflow.com/a/398120/376773
+    (typeof window !== 'undefined' && window.console && (window.console.firebug || (window.console.exception && window.console.table))) ||
+    // is firefox >= v31?
+    // https://developer.mozilla.org/en-US/docs/Tools/Web_Console#Styling_messages
+    (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/) && parseInt(RegExp.$1, 10) >= 31) ||
+    // double check webkit in userAgent just in case we are in a worker
+    (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/));
+}
+
+/**
+ * Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
+ */
+
+exports.formatters.j = function(v) {
+  try {
+    return JSON.stringify(v);
+  } catch (err) {
+    return '[UnexpectedJSONParseError]: ' + err.message;
+  }
+};
+
+
+/**
+ * Colorize log arguments if enabled.
+ *
+ * @api public
+ */
+
+function formatArgs(args) {
+  var useColors = this.useColors;
+
+  args[0] = (useColors ? '%c' : '')
+    + this.namespace
+    + (useColors ? ' %c' : ' ')
+    + args[0]
+    + (useColors ? '%c ' : ' ')
+    + '+' + exports.humanize(this.diff);
+
+  if (!useColors) return;
+
+  var c = 'color: ' + this.color;
+  args.splice(1, 0, c, 'color: inherit')
+
+  // the final "%c" is somewhat tricky, because there could be other
+  // arguments passed either before or after the %c, so we need to
+  // figure out the correct index to insert the CSS into
+  var index = 0;
+  var lastC = 0;
+  args[0].replace(/%[a-zA-Z%]/g, function(match) {
+    if ('%%' === match) return;
+    index++;
+    if ('%c' === match) {
+      // we only are interested in the *last* %c
+      // (the user may have provided their own)
+      lastC = index;
+    }
+  });
+
+  args.splice(lastC, 0, c);
+}
+
+/**
+ * Invokes `console.log()` when available.
+ * No-op when `console.log` is not a "function".
+ *
+ * @api public
+ */
+
+function log() {
+  // this hackery is required for IE8/9, where
+  // the `console.log` function doesn't have 'apply'
+  return 'object' === typeof console
+    && console.log
+    && Function.prototype.apply.call(console.log, console, arguments);
+}
+
+/**
+ * Save `namespaces`.
+ *
+ * @param {String} namespaces
+ * @api private
+ */
+
+function save(namespaces) {
+  try {
+    if (null == namespaces) {
+      exports.storage.removeItem('debug');
+    } else {
+      exports.storage.debug = namespaces;
+    }
+  } catch(e) {}
+}
+
+/**
+ * Load `namespaces`.
+ *
+ * @return {String} returns the previously persisted debug modes
+ * @api private
+ */
+
+function load() {
+  var r;
+  try {
+    r = exports.storage.debug;
+  } catch(e) {}
+
+  // If debug isn't set in LS, and we're in Electron, try to load $DEBUG
+  if (!r && typeof process !== 'undefined' && 'env' in process) {
+    r = process.env.DEBUG;
+  }
+
+  return r;
+}
+
+/**
+ * Enable namespaces listed in `localStorage.debug` initially.
+ */
+
+exports.enable(load());
+
+/**
+ * Localstorage attempts to return the localstorage.
+ *
+ * This is necessary because safari throws
+ * when a user disables cookies/localstorage
+ * and you attempt to access it.
+ *
+ * @return {LocalStorage}
+ * @api private
+ */
+
+function localstorage() {
+  try {
+    return window.localStorage;
+  } catch (e) {}
+}
+
+
+/***/ }),
+
+/***/ 6167:
+/***/ ((module, exports, __nccwpck_require__) => {
+
+
+/**
+ * This is the common logic for both the Node.js and web browser
+ * implementations of `debug()`.
+ *
+ * Expose `debug()` as the module.
+ */
+
+exports = module.exports = createDebug.debug = createDebug['default'] = createDebug;
+exports.coerce = coerce;
+exports.disable = disable;
+exports.enable = enable;
+exports.enabled = enabled;
+exports.humanize = __nccwpck_require__(9866);
+
+/**
+ * Active `debug` instances.
+ */
+exports.instances = [];
+
+/**
+ * The currently active debug mode names, and names to skip.
+ */
+
+exports.names = [];
+exports.skips = [];
+
+/**
+ * Map of special "%n" handling functions, for the debug "format" argument.
+ *
+ * Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
+ */
+
+exports.formatters = {};
+
+/**
+ * Select a color.
+ * @param {String} namespace
+ * @return {Number}
+ * @api private
+ */
+
+function selectColor(namespace) {
+  var hash = 0, i;
+
+  for (i in namespace) {
+    hash  = ((hash << 5) - hash) + namespace.charCodeAt(i);
+    hash |= 0; // Convert to 32bit integer
+  }
+
+  return exports.colors[Math.abs(hash) % exports.colors.length];
+}
+
+/**
+ * Create a debugger with the given `namespace`.
+ *
+ * @param {String} namespace
+ * @return {Function}
+ * @api public
+ */
+
+function createDebug(namespace) {
+
+  var prevTime;
+
+  function debug() {
+    // disabled?
+    if (!debug.enabled) return;
+
+    var self = debug;
+
+    // set `diff` timestamp
+    var curr = +new Date();
+    var ms = curr - (prevTime || curr);
+    self.diff = ms;
+    self.prev = prevTime;
+    self.curr = curr;
+    prevTime = curr;
+
+    // turn the `arguments` into a proper Array
+    var args = new Array(arguments.length);
+    for (var i = 0; i < args.length; i++) {
+      args[i] = arguments[i];
+    }
+
+    args[0] = exports.coerce(args[0]);
+
+    if ('string' !== typeof args[0]) {
+      // anything else let's inspect with %O
+      args.unshift('%O');
+    }
+
+    // apply any `formatters` transformations
+    var index = 0;
+    args[0] = args[0].replace(/%([a-zA-Z%])/g, function(match, format) {
+      // if we encounter an escaped % then don't increase the array index
+      if (match === '%%') return match;
+      index++;
+      var formatter = exports.formatters[format];
+      if ('function' === typeof formatter) {
+        var val = args[index];
+        match = formatter.call(self, val);
+
+        // now we need to remove `args[index]` since it's inlined in the `format`
+        args.splice(index, 1);
+        index--;
+      }
+      return match;
+    });
+
+    // apply env-specific formatting (colors, etc.)
+    exports.formatArgs.call(self, args);
+
+    var logFn = debug.log || exports.log || console.log.bind(console);
+    logFn.apply(self, args);
+  }
+
+  debug.namespace = namespace;
+  debug.enabled = exports.enabled(namespace);
+  debug.useColors = exports.useColors();
+  debug.color = selectColor(namespace);
+  debug.destroy = destroy;
+
+  // env-specific initialization logic for debug instances
+  if ('function' === typeof exports.init) {
+    exports.init(debug);
+  }
+
+  exports.instances.push(debug);
+
+  return debug;
+}
+
+function destroy () {
+  var index = exports.instances.indexOf(this);
+  if (index !== -1) {
+    exports.instances.splice(index, 1);
+    return true;
+  } else {
+    return false;
+  }
+}
+
+/**
+ * Enables a debug mode by namespaces. This can include modes
+ * separated by a colon and wildcards.
+ *
+ * @param {String} namespaces
+ * @api public
+ */
+
+function enable(namespaces) {
+  exports.save(namespaces);
+
+  exports.names = [];
+  exports.skips = [];
+
+  var i;
+  var split = (typeof namespaces === 'string' ? namespaces : '').split(/[\s,]+/);
+  var len = split.length;
+
+  for (i = 0; i < len; i++) {
+    if (!split[i]) continue; // ignore empty strings
+    namespaces = split[i].replace(/\*/g, '.*?');
+    if (namespaces[0] === '-') {
+      exports.skips.push(new RegExp('^' + namespaces.substr(1) + '$'));
+    } else {
+      exports.names.push(new RegExp('^' + namespaces + '$'));
+    }
+  }
+
+  for (i = 0; i < exports.instances.length; i++) {
+    var instance = exports.instances[i];
+    instance.enabled = exports.enabled(instance.namespace);
+  }
+}
+
+/**
+ * Disable debug output.
+ *
+ * @api public
+ */
+
+function disable() {
+  exports.enable('');
+}
+
+/**
+ * Returns true if the given mode name is enabled, false otherwise.
+ *
+ * @param {String} name
+ * @return {Boolean}
+ * @api public
+ */
+
+function enabled(name) {
+  if (name[name.length - 1] === '*') {
+    return true;
+  }
+  var i, len;
+  for (i = 0, len = exports.skips.length; i < len; i++) {
+    if (exports.skips[i].test(name)) {
+      return false;
+    }
+  }
+  for (i = 0, len = exports.names.length; i < len; i++) {
+    if (exports.names[i].test(name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Coerce `val`.
+ *
+ * @param {Mixed} val
+ * @return {Mixed}
+ * @api private
+ */
+
+function coerce(val) {
+  if (val instanceof Error) return val.stack || val.message;
+  return val;
+}
+
+
+/***/ }),
+
+/***/ 3304:
+/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
+
+/**
+ * Detect Electron renderer process, which is node, but we should
+ * treat as a browser.
+ */
+
+if (typeof process === 'undefined' || process.type === 'renderer') {
+  module.exports = __nccwpck_require__(8676);
+} else {
+  module.exports = __nccwpck_require__(2214);
+}
+
+
+/***/ }),
+
+/***/ 2214:
+/***/ ((module, exports, __nccwpck_require__) => {
+
+/**
+ * Module dependencies.
+ */
+
+var tty = __nccwpck_require__(2018);
+var util = __nccwpck_require__(9023);
+
+/**
+ * This is the Node.js implementation of `debug()`.
+ *
+ * Expose `debug()` as the module.
+ */
+
+exports = module.exports = __nccwpck_require__(6167);
+exports.init = init;
+exports.log = log;
+exports.formatArgs = formatArgs;
+exports.save = save;
+exports.load = load;
+exports.useColors = useColors;
+
+/**
+ * Colors.
+ */
+
+exports.colors = [ 6, 2, 3, 4, 5, 1 ];
+
+try {
+  var supportsColor = __nccwpck_require__(75);
+  if (supportsColor && supportsColor.level >= 2) {
+    exports.colors = [
+      20, 21, 26, 27, 32, 33, 38, 39, 40, 41, 42, 43, 44, 45, 56, 57, 62, 63, 68,
+      69, 74, 75, 76, 77, 78, 79, 80, 81, 92, 93, 98, 99, 112, 113, 128, 129, 134,
+      135, 148, 149, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171,
+      172, 173, 178, 179, 184, 185, 196, 197, 198, 199, 200, 201, 202, 203, 204,
+      205, 206, 207, 208, 209, 214, 215, 220, 221
+    ];
+  }
+} catch (err) {
+  // swallow - we only care if `supports-color` is available; it doesn't have to be.
+}
+
+/**
+ * Build up the default `inspectOpts` object from the environment variables.
+ *
+ *   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
+ */
+
+exports.inspectOpts = Object.keys(process.env).filter(function (key) {
+  return /^debug_/i.test(key);
+}).reduce(function (obj, key) {
+  // camel-case
+  var prop = key
+    .substring(6)
+    .toLowerCase()
+    .replace(/_([a-z])/g, function (_, k) { return k.toUpperCase() });
+
+  // coerce string value into JS value
+  var val = process.env[key];
+  if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
+  else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
+  else if (val === 'null') val = null;
+  else val = Number(val);
+
+  obj[prop] = val;
+  return obj;
+}, {});
+
+/**
+ * Is stdout a TTY? Colored output is enabled when `true`.
+ */
+
+function useColors() {
+  return 'colors' in exports.inspectOpts
+    ? Boolean(exports.inspectOpts.colors)
+    : tty.isatty(process.stderr.fd);
+}
+
+/**
+ * Map %o to `util.inspect()`, all on a single line.
+ */
+
+exports.formatters.o = function(v) {
+  this.inspectOpts.colors = this.useColors;
+  return util.inspect(v, this.inspectOpts)
+    .split('\n').map(function(str) {
+      return str.trim()
+    }).join(' ');
+};
+
+/**
+ * Map %o to `util.inspect()`, allowing multiple lines if needed.
+ */
+
+exports.formatters.O = function(v) {
+  this.inspectOpts.colors = this.useColors;
+  return util.inspect(v, this.inspectOpts);
+};
+
+/**
+ * Adds ANSI color escape codes if enabled.
+ *
+ * @api public
+ */
+
+function formatArgs(args) {
+  var name = this.namespace;
+  var useColors = this.useColors;
+
+  if (useColors) {
+    var c = this.color;
+    var colorCode = '\u001b[3' + (c < 8 ? c : '8;5;' + c);
+    var prefix = '  ' + colorCode + ';1m' + name + ' ' + '\u001b[0m';
+
+    args[0] = prefix + args[0].split('\n').join('\n' + prefix);
+    args.push(colorCode + 'm+' + exports.humanize(this.diff) + '\u001b[0m');
+  } else {
+    args[0] = getDate() + name + ' ' + args[0];
+  }
+}
+
+function getDate() {
+  if (exports.inspectOpts.hideDate) {
+    return '';
+  } else {
+    return new Date().toISOString() + ' ';
+  }
+}
+
+/**
+ * Invokes `util.format()` with the specified arguments and writes to stderr.
+ */
+
+function log() {
+  return process.stderr.write(util.format.apply(util, arguments) + '\n');
+}
+
+/**
+ * Save `namespaces`.
+ *
+ * @param {String} namespaces
+ * @api private
+ */
+
+function save(namespaces) {
+  if (null == namespaces) {
+    // If you set a process.env field to null or undefined, it gets cast to the
+    // string 'null' or 'undefined'. Just delete instead.
+    delete process.env.DEBUG;
+  } else {
+    process.env.DEBUG = namespaces;
+  }
+}
+
+/**
+ * Load `namespaces`.
+ *
+ * @return {String} returns the previously persisted debug modes
+ * @api private
+ */
+
+function load() {
+  return process.env.DEBUG;
+}
+
+/**
+ * Init logic for `debug` instances.
+ *
+ * Create a new `inspectOpts` object in case `useColors` is set
+ * differently for a particular `debug` instance.
+ */
+
+function init (debug) {
+  debug.inspectOpts = {};
+
+  var keys = Object.keys(exports.inspectOpts);
+  for (var i = 0; i < keys.length; i++) {
+    debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
+  }
+}
+
+/**
+ * Enable namespaces listed in `process.env.DEBUG` initially.
+ */
+
+exports.enable(load());
+
+
+/***/ }),
+
+/***/ 9866:
+/***/ ((module) => {
+
+/**
+ * Helpers.
+ */
+
+var s = 1000;
+var m = s * 60;
+var h = m * 60;
+var d = h * 24;
+var y = d * 365.25;
+
+/**
+ * Parse or format the given `val`.
+ *
+ * Options:
+ *
+ *  - `long` verbose formatting [false]
+ *
+ * @param {String|Number} val
+ * @param {Object} [options]
+ * @throws {Error} throw an error if val is not a non-empty string or a number
+ * @return {String|Number}
+ * @api public
+ */
+
+module.exports = function(val, options) {
+  options = options || {};
+  var type = typeof val;
+  if (type === 'string' && val.length > 0) {
+    return parse(val);
+  } else if (type === 'number' && isNaN(val) === false) {
+    return options.long ? fmtLong(val) : fmtShort(val);
+  }
+  throw new Error(
+    'val is not a non-empty string or a valid number. val=' +
+      JSON.stringify(val)
+  );
+};
+
+/**
+ * Parse the given `str` and return milliseconds.
+ *
+ * @param {String} str
+ * @return {Number}
+ * @api private
+ */
+
+function parse(str) {
+  str = String(str);
+  if (str.length > 100) {
+    return;
+  }
+  var match = /^((?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|years?|yrs?|y)?$/i.exec(
+    str
+  );
+  if (!match) {
+    return;
+  }
+  var n = parseFloat(match[1]);
+  var type = (match[2] || 'ms').toLowerCase();
+  switch (type) {
+    case 'years':
+    case 'year':
+    case 'yrs':
+    case 'yr':
+    case 'y':
+      return n * y;
+    case 'days':
+    case 'day':
+    case 'd':
+      return n * d;
+    case 'hours':
+    case 'hour':
+    case 'hrs':
+    case 'hr':
+    case 'h':
+      return n * h;
+    case 'minutes':
+    case 'minute':
+    case 'mins':
+    case 'min':
+    case 'm':
+      return n * m;
+    case 'seconds':
+    case 'second':
+    case 'secs':
+    case 'sec':
+    case 's':
+      return n * s;
+    case 'milliseconds':
+    case 'millisecond':
+    case 'msecs':
+    case 'msec':
+    case 'ms':
+      return n;
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Short format for `ms`.
+ *
+ * @param {Number} ms
+ * @return {String}
+ * @api private
+ */
+
+function fmtShort(ms) {
+  if (ms >= d) {
+    return Math.round(ms / d) + 'd';
+  }
+  if (ms >= h) {
+    return Math.round(ms / h) + 'h';
+  }
+  if (ms >= m) {
+    return Math.round(ms / m) + 'm';
+  }
+  if (ms >= s) {
+    return Math.round(ms / s) + 's';
+  }
+  return ms + 'ms';
+}
+
+/**
+ * Long format for `ms`.
+ *
+ * @param {Number} ms
+ * @return {String}
+ * @api private
+ */
+
+function fmtLong(ms) {
+  return plural(ms, d, 'day') ||
+    plural(ms, h, 'hour') ||
+    plural(ms, m, 'minute') ||
+    plural(ms, s, 'second') ||
+    ms + ' ms';
+}
+
+/**
+ * Pluralization helper.
+ */
+
+function plural(ms, n, name) {
+  if (ms < n) {
+    return;
+  }
+  if (ms < n * 1.5) {
+    return Math.floor(ms / n) + ' ' + name;
+  }
+  return Math.ceil(ms / n) + ' ' + name + 's';
+}
+
+
+/***/ }),
+
 /***/ 1463:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
@@ -4641,7 +5444,7 @@ var ECPair = __nccwpck_require__(9911)
 var ECSignature = __nccwpck_require__(4361)
 var Transaction = __nccwpck_require__(2047)
 
-var debug = __nccwpck_require__(2830)('bitgo:utxolib:txbuilder')
+var debug = __nccwpck_require__(3304)('bitgo:utxolib:txbuilder')
 
 function supportedType (type) {
   return SIGNABLE.indexOf(type) !== -1
@@ -14893,650 +15696,6 @@ module.exports = __nccwpck_require__(6982).createHmac
 
 /***/ }),
 
-/***/ 6110:
-/***/ ((module, exports, __nccwpck_require__) => {
-
-/**
- * This is the web browser implementation of `debug()`.
- *
- * Expose `debug()` as the module.
- */
-
-exports = module.exports = __nccwpck_require__(1241);
-exports.log = log;
-exports.formatArgs = formatArgs;
-exports.save = save;
-exports.load = load;
-exports.useColors = useColors;
-exports.storage = 'undefined' != typeof chrome
-               && 'undefined' != typeof chrome.storage
-                  ? chrome.storage.local
-                  : localstorage();
-
-/**
- * Colors.
- */
-
-exports.colors = [
-  '#0000CC', '#0000FF', '#0033CC', '#0033FF', '#0066CC', '#0066FF', '#0099CC',
-  '#0099FF', '#00CC00', '#00CC33', '#00CC66', '#00CC99', '#00CCCC', '#00CCFF',
-  '#3300CC', '#3300FF', '#3333CC', '#3333FF', '#3366CC', '#3366FF', '#3399CC',
-  '#3399FF', '#33CC00', '#33CC33', '#33CC66', '#33CC99', '#33CCCC', '#33CCFF',
-  '#6600CC', '#6600FF', '#6633CC', '#6633FF', '#66CC00', '#66CC33', '#9900CC',
-  '#9900FF', '#9933CC', '#9933FF', '#99CC00', '#99CC33', '#CC0000', '#CC0033',
-  '#CC0066', '#CC0099', '#CC00CC', '#CC00FF', '#CC3300', '#CC3333', '#CC3366',
-  '#CC3399', '#CC33CC', '#CC33FF', '#CC6600', '#CC6633', '#CC9900', '#CC9933',
-  '#CCCC00', '#CCCC33', '#FF0000', '#FF0033', '#FF0066', '#FF0099', '#FF00CC',
-  '#FF00FF', '#FF3300', '#FF3333', '#FF3366', '#FF3399', '#FF33CC', '#FF33FF',
-  '#FF6600', '#FF6633', '#FF9900', '#FF9933', '#FFCC00', '#FFCC33'
-];
-
-/**
- * Currently only WebKit-based Web Inspectors, Firefox >= v31,
- * and the Firebug extension (any Firefox version) are known
- * to support "%c" CSS customizations.
- *
- * TODO: add a `localStorage` variable to explicitly enable/disable colors
- */
-
-function useColors() {
-  // NB: In an Electron preload script, document will be defined but not fully
-  // initialized. Since we know we're in Chrome, we'll just detect this case
-  // explicitly
-  if (typeof window !== 'undefined' && window.process && window.process.type === 'renderer') {
-    return true;
-  }
-
-  // Internet Explorer and Edge do not support colors.
-  if (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.toLowerCase().match(/(edge|trident)\/(\d+)/)) {
-    return false;
-  }
-
-  // is webkit? http://stackoverflow.com/a/16459606/376773
-  // document is undefined in react-native: https://github.com/facebook/react-native/pull/1632
-  return (typeof document !== 'undefined' && document.documentElement && document.documentElement.style && document.documentElement.style.WebkitAppearance) ||
-    // is firebug? http://stackoverflow.com/a/398120/376773
-    (typeof window !== 'undefined' && window.console && (window.console.firebug || (window.console.exception && window.console.table))) ||
-    // is firefox >= v31?
-    // https://developer.mozilla.org/en-US/docs/Tools/Web_Console#Styling_messages
-    (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.toLowerCase().match(/firefox\/(\d+)/) && parseInt(RegExp.$1, 10) >= 31) ||
-    // double check webkit in userAgent just in case we are in a worker
-    (typeof navigator !== 'undefined' && navigator.userAgent && navigator.userAgent.toLowerCase().match(/applewebkit\/(\d+)/));
-}
-
-/**
- * Map %j to `JSON.stringify()`, since no Web Inspectors do that by default.
- */
-
-exports.formatters.j = function(v) {
-  try {
-    return JSON.stringify(v);
-  } catch (err) {
-    return '[UnexpectedJSONParseError]: ' + err.message;
-  }
-};
-
-
-/**
- * Colorize log arguments if enabled.
- *
- * @api public
- */
-
-function formatArgs(args) {
-  var useColors = this.useColors;
-
-  args[0] = (useColors ? '%c' : '')
-    + this.namespace
-    + (useColors ? ' %c' : ' ')
-    + args[0]
-    + (useColors ? '%c ' : ' ')
-    + '+' + exports.humanize(this.diff);
-
-  if (!useColors) return;
-
-  var c = 'color: ' + this.color;
-  args.splice(1, 0, c, 'color: inherit')
-
-  // the final "%c" is somewhat tricky, because there could be other
-  // arguments passed either before or after the %c, so we need to
-  // figure out the correct index to insert the CSS into
-  var index = 0;
-  var lastC = 0;
-  args[0].replace(/%[a-zA-Z%]/g, function(match) {
-    if ('%%' === match) return;
-    index++;
-    if ('%c' === match) {
-      // we only are interested in the *last* %c
-      // (the user may have provided their own)
-      lastC = index;
-    }
-  });
-
-  args.splice(lastC, 0, c);
-}
-
-/**
- * Invokes `console.log()` when available.
- * No-op when `console.log` is not a "function".
- *
- * @api public
- */
-
-function log() {
-  // this hackery is required for IE8/9, where
-  // the `console.log` function doesn't have 'apply'
-  return 'object' === typeof console
-    && console.log
-    && Function.prototype.apply.call(console.log, console, arguments);
-}
-
-/**
- * Save `namespaces`.
- *
- * @param {String} namespaces
- * @api private
- */
-
-function save(namespaces) {
-  try {
-    if (null == namespaces) {
-      exports.storage.removeItem('debug');
-    } else {
-      exports.storage.debug = namespaces;
-    }
-  } catch(e) {}
-}
-
-/**
- * Load `namespaces`.
- *
- * @return {String} returns the previously persisted debug modes
- * @api private
- */
-
-function load() {
-  var r;
-  try {
-    r = exports.storage.debug;
-  } catch(e) {}
-
-  // If debug isn't set in LS, and we're in Electron, try to load $DEBUG
-  if (!r && typeof process !== 'undefined' && 'env' in process) {
-    r = process.env.DEBUG;
-  }
-
-  return r;
-}
-
-/**
- * Enable namespaces listed in `localStorage.debug` initially.
- */
-
-exports.enable(load());
-
-/**
- * Localstorage attempts to return the localstorage.
- *
- * This is necessary because safari throws
- * when a user disables cookies/localstorage
- * and you attempt to access it.
- *
- * @return {LocalStorage}
- * @api private
- */
-
-function localstorage() {
-  try {
-    return window.localStorage;
-  } catch (e) {}
-}
-
-
-/***/ }),
-
-/***/ 1241:
-/***/ ((module, exports, __nccwpck_require__) => {
-
-
-/**
- * This is the common logic for both the Node.js and web browser
- * implementations of `debug()`.
- *
- * Expose `debug()` as the module.
- */
-
-exports = module.exports = createDebug.debug = createDebug['default'] = createDebug;
-exports.coerce = coerce;
-exports.disable = disable;
-exports.enable = enable;
-exports.enabled = enabled;
-exports.humanize = __nccwpck_require__(744);
-
-/**
- * Active `debug` instances.
- */
-exports.instances = [];
-
-/**
- * The currently active debug mode names, and names to skip.
- */
-
-exports.names = [];
-exports.skips = [];
-
-/**
- * Map of special "%n" handling functions, for the debug "format" argument.
- *
- * Valid key names are a single, lower or upper-case letter, i.e. "n" and "N".
- */
-
-exports.formatters = {};
-
-/**
- * Select a color.
- * @param {String} namespace
- * @return {Number}
- * @api private
- */
-
-function selectColor(namespace) {
-  var hash = 0, i;
-
-  for (i in namespace) {
-    hash  = ((hash << 5) - hash) + namespace.charCodeAt(i);
-    hash |= 0; // Convert to 32bit integer
-  }
-
-  return exports.colors[Math.abs(hash) % exports.colors.length];
-}
-
-/**
- * Create a debugger with the given `namespace`.
- *
- * @param {String} namespace
- * @return {Function}
- * @api public
- */
-
-function createDebug(namespace) {
-
-  var prevTime;
-
-  function debug() {
-    // disabled?
-    if (!debug.enabled) return;
-
-    var self = debug;
-
-    // set `diff` timestamp
-    var curr = +new Date();
-    var ms = curr - (prevTime || curr);
-    self.diff = ms;
-    self.prev = prevTime;
-    self.curr = curr;
-    prevTime = curr;
-
-    // turn the `arguments` into a proper Array
-    var args = new Array(arguments.length);
-    for (var i = 0; i < args.length; i++) {
-      args[i] = arguments[i];
-    }
-
-    args[0] = exports.coerce(args[0]);
-
-    if ('string' !== typeof args[0]) {
-      // anything else let's inspect with %O
-      args.unshift('%O');
-    }
-
-    // apply any `formatters` transformations
-    var index = 0;
-    args[0] = args[0].replace(/%([a-zA-Z%])/g, function(match, format) {
-      // if we encounter an escaped % then don't increase the array index
-      if (match === '%%') return match;
-      index++;
-      var formatter = exports.formatters[format];
-      if ('function' === typeof formatter) {
-        var val = args[index];
-        match = formatter.call(self, val);
-
-        // now we need to remove `args[index]` since it's inlined in the `format`
-        args.splice(index, 1);
-        index--;
-      }
-      return match;
-    });
-
-    // apply env-specific formatting (colors, etc.)
-    exports.formatArgs.call(self, args);
-
-    var logFn = debug.log || exports.log || console.log.bind(console);
-    logFn.apply(self, args);
-  }
-
-  debug.namespace = namespace;
-  debug.enabled = exports.enabled(namespace);
-  debug.useColors = exports.useColors();
-  debug.color = selectColor(namespace);
-  debug.destroy = destroy;
-
-  // env-specific initialization logic for debug instances
-  if ('function' === typeof exports.init) {
-    exports.init(debug);
-  }
-
-  exports.instances.push(debug);
-
-  return debug;
-}
-
-function destroy () {
-  var index = exports.instances.indexOf(this);
-  if (index !== -1) {
-    exports.instances.splice(index, 1);
-    return true;
-  } else {
-    return false;
-  }
-}
-
-/**
- * Enables a debug mode by namespaces. This can include modes
- * separated by a colon and wildcards.
- *
- * @param {String} namespaces
- * @api public
- */
-
-function enable(namespaces) {
-  exports.save(namespaces);
-
-  exports.names = [];
-  exports.skips = [];
-
-  var i;
-  var split = (typeof namespaces === 'string' ? namespaces : '').split(/[\s,]+/);
-  var len = split.length;
-
-  for (i = 0; i < len; i++) {
-    if (!split[i]) continue; // ignore empty strings
-    namespaces = split[i].replace(/\*/g, '.*?');
-    if (namespaces[0] === '-') {
-      exports.skips.push(new RegExp('^' + namespaces.substr(1) + '$'));
-    } else {
-      exports.names.push(new RegExp('^' + namespaces + '$'));
-    }
-  }
-
-  for (i = 0; i < exports.instances.length; i++) {
-    var instance = exports.instances[i];
-    instance.enabled = exports.enabled(instance.namespace);
-  }
-}
-
-/**
- * Disable debug output.
- *
- * @api public
- */
-
-function disable() {
-  exports.enable('');
-}
-
-/**
- * Returns true if the given mode name is enabled, false otherwise.
- *
- * @param {String} name
- * @return {Boolean}
- * @api public
- */
-
-function enabled(name) {
-  if (name[name.length - 1] === '*') {
-    return true;
-  }
-  var i, len;
-  for (i = 0, len = exports.skips.length; i < len; i++) {
-    if (exports.skips[i].test(name)) {
-      return false;
-    }
-  }
-  for (i = 0, len = exports.names.length; i < len; i++) {
-    if (exports.names[i].test(name)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Coerce `val`.
- *
- * @param {Mixed} val
- * @return {Mixed}
- * @api private
- */
-
-function coerce(val) {
-  if (val instanceof Error) return val.stack || val.message;
-  return val;
-}
-
-
-/***/ }),
-
-/***/ 2830:
-/***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
-
-/**
- * Detect Electron renderer process, which is node, but we should
- * treat as a browser.
- */
-
-if (typeof process === 'undefined' || process.type === 'renderer') {
-  module.exports = __nccwpck_require__(6110);
-} else {
-  module.exports = __nccwpck_require__(5108);
-}
-
-
-/***/ }),
-
-/***/ 5108:
-/***/ ((module, exports, __nccwpck_require__) => {
-
-/**
- * Module dependencies.
- */
-
-var tty = __nccwpck_require__(2018);
-var util = __nccwpck_require__(9023);
-
-/**
- * This is the Node.js implementation of `debug()`.
- *
- * Expose `debug()` as the module.
- */
-
-exports = module.exports = __nccwpck_require__(1241);
-exports.init = init;
-exports.log = log;
-exports.formatArgs = formatArgs;
-exports.save = save;
-exports.load = load;
-exports.useColors = useColors;
-
-/**
- * Colors.
- */
-
-exports.colors = [ 6, 2, 3, 4, 5, 1 ];
-
-try {
-  var supportsColor = __nccwpck_require__(75);
-  if (supportsColor && supportsColor.level >= 2) {
-    exports.colors = [
-      20, 21, 26, 27, 32, 33, 38, 39, 40, 41, 42, 43, 44, 45, 56, 57, 62, 63, 68,
-      69, 74, 75, 76, 77, 78, 79, 80, 81, 92, 93, 98, 99, 112, 113, 128, 129, 134,
-      135, 148, 149, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171,
-      172, 173, 178, 179, 184, 185, 196, 197, 198, 199, 200, 201, 202, 203, 204,
-      205, 206, 207, 208, 209, 214, 215, 220, 221
-    ];
-  }
-} catch (err) {
-  // swallow - we only care if `supports-color` is available; it doesn't have to be.
-}
-
-/**
- * Build up the default `inspectOpts` object from the environment variables.
- *
- *   $ DEBUG_COLORS=no DEBUG_DEPTH=10 DEBUG_SHOW_HIDDEN=enabled node script.js
- */
-
-exports.inspectOpts = Object.keys(process.env).filter(function (key) {
-  return /^debug_/i.test(key);
-}).reduce(function (obj, key) {
-  // camel-case
-  var prop = key
-    .substring(6)
-    .toLowerCase()
-    .replace(/_([a-z])/g, function (_, k) { return k.toUpperCase() });
-
-  // coerce string value into JS value
-  var val = process.env[key];
-  if (/^(yes|on|true|enabled)$/i.test(val)) val = true;
-  else if (/^(no|off|false|disabled)$/i.test(val)) val = false;
-  else if (val === 'null') val = null;
-  else val = Number(val);
-
-  obj[prop] = val;
-  return obj;
-}, {});
-
-/**
- * Is stdout a TTY? Colored output is enabled when `true`.
- */
-
-function useColors() {
-  return 'colors' in exports.inspectOpts
-    ? Boolean(exports.inspectOpts.colors)
-    : tty.isatty(process.stderr.fd);
-}
-
-/**
- * Map %o to `util.inspect()`, all on a single line.
- */
-
-exports.formatters.o = function(v) {
-  this.inspectOpts.colors = this.useColors;
-  return util.inspect(v, this.inspectOpts)
-    .split('\n').map(function(str) {
-      return str.trim()
-    }).join(' ');
-};
-
-/**
- * Map %o to `util.inspect()`, allowing multiple lines if needed.
- */
-
-exports.formatters.O = function(v) {
-  this.inspectOpts.colors = this.useColors;
-  return util.inspect(v, this.inspectOpts);
-};
-
-/**
- * Adds ANSI color escape codes if enabled.
- *
- * @api public
- */
-
-function formatArgs(args) {
-  var name = this.namespace;
-  var useColors = this.useColors;
-
-  if (useColors) {
-    var c = this.color;
-    var colorCode = '\u001b[3' + (c < 8 ? c : '8;5;' + c);
-    var prefix = '  ' + colorCode + ';1m' + name + ' ' + '\u001b[0m';
-
-    args[0] = prefix + args[0].split('\n').join('\n' + prefix);
-    args.push(colorCode + 'm+' + exports.humanize(this.diff) + '\u001b[0m');
-  } else {
-    args[0] = getDate() + name + ' ' + args[0];
-  }
-}
-
-function getDate() {
-  if (exports.inspectOpts.hideDate) {
-    return '';
-  } else {
-    return new Date().toISOString() + ' ';
-  }
-}
-
-/**
- * Invokes `util.format()` with the specified arguments and writes to stderr.
- */
-
-function log() {
-  return process.stderr.write(util.format.apply(util, arguments) + '\n');
-}
-
-/**
- * Save `namespaces`.
- *
- * @param {String} namespaces
- * @api private
- */
-
-function save(namespaces) {
-  if (null == namespaces) {
-    // If you set a process.env field to null or undefined, it gets cast to the
-    // string 'null' or 'undefined'. Just delete instead.
-    delete process.env.DEBUG;
-  } else {
-    process.env.DEBUG = namespaces;
-  }
-}
-
-/**
- * Load `namespaces`.
- *
- * @return {String} returns the previously persisted debug modes
- * @api private
- */
-
-function load() {
-  return process.env.DEBUG;
-}
-
-/**
- * Init logic for `debug` instances.
- *
- * Create a new `inspectOpts` object in case `useColors` is set
- * differently for a particular `debug` instance.
- */
-
-function init (debug) {
-  debug.inspectOpts = {};
-
-  var keys = Object.keys(exports.inspectOpts);
-  for (var i = 0; i < keys.length; i++) {
-    debug.inspectOpts[keys[i]] = exports.inspectOpts[keys[i]];
-  }
-}
-
-/**
- * Enable namespaces listed in `process.env.DEBUG` initially.
- */
-
-exports.enable(load());
-
-
-/***/ }),
-
 /***/ 2277:
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
@@ -18128,165 +18287,6 @@ module.exports = function fastRoot (values, digestFn) {
 
 /***/ }),
 
-/***/ 744:
-/***/ ((module) => {
-
-/**
- * Helpers.
- */
-
-var s = 1000;
-var m = s * 60;
-var h = m * 60;
-var d = h * 24;
-var y = d * 365.25;
-
-/**
- * Parse or format the given `val`.
- *
- * Options:
- *
- *  - `long` verbose formatting [false]
- *
- * @param {String|Number} val
- * @param {Object} [options]
- * @throws {Error} throw an error if val is not a non-empty string or a number
- * @return {String|Number}
- * @api public
- */
-
-module.exports = function(val, options) {
-  options = options || {};
-  var type = typeof val;
-  if (type === 'string' && val.length > 0) {
-    return parse(val);
-  } else if (type === 'number' && isNaN(val) === false) {
-    return options.long ? fmtLong(val) : fmtShort(val);
-  }
-  throw new Error(
-    'val is not a non-empty string or a valid number. val=' +
-      JSON.stringify(val)
-  );
-};
-
-/**
- * Parse the given `str` and return milliseconds.
- *
- * @param {String} str
- * @return {Number}
- * @api private
- */
-
-function parse(str) {
-  str = String(str);
-  if (str.length > 100) {
-    return;
-  }
-  var match = /^((?:\d+)?\.?\d+) *(milliseconds?|msecs?|ms|seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|years?|yrs?|y)?$/i.exec(
-    str
-  );
-  if (!match) {
-    return;
-  }
-  var n = parseFloat(match[1]);
-  var type = (match[2] || 'ms').toLowerCase();
-  switch (type) {
-    case 'years':
-    case 'year':
-    case 'yrs':
-    case 'yr':
-    case 'y':
-      return n * y;
-    case 'days':
-    case 'day':
-    case 'd':
-      return n * d;
-    case 'hours':
-    case 'hour':
-    case 'hrs':
-    case 'hr':
-    case 'h':
-      return n * h;
-    case 'minutes':
-    case 'minute':
-    case 'mins':
-    case 'min':
-    case 'm':
-      return n * m;
-    case 'seconds':
-    case 'second':
-    case 'secs':
-    case 'sec':
-    case 's':
-      return n * s;
-    case 'milliseconds':
-    case 'millisecond':
-    case 'msecs':
-    case 'msec':
-    case 'ms':
-      return n;
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Short format for `ms`.
- *
- * @param {Number} ms
- * @return {String}
- * @api private
- */
-
-function fmtShort(ms) {
-  if (ms >= d) {
-    return Math.round(ms / d) + 'd';
-  }
-  if (ms >= h) {
-    return Math.round(ms / h) + 'h';
-  }
-  if (ms >= m) {
-    return Math.round(ms / m) + 'm';
-  }
-  if (ms >= s) {
-    return Math.round(ms / s) + 's';
-  }
-  return ms + 'ms';
-}
-
-/**
- * Long format for `ms`.
- *
- * @param {Number} ms
- * @return {String}
- * @api private
- */
-
-function fmtLong(ms) {
-  return plural(ms, d, 'day') ||
-    plural(ms, h, 'hour') ||
-    plural(ms, m, 'minute') ||
-    plural(ms, s, 'second') ||
-    ms + ' ms';
-}
-
-/**
- * Pluralization helper.
- */
-
-function plural(ms, n, name) {
-  if (ms < n) {
-    return;
-  }
-  if (ms < n * 1.5) {
-    return Math.floor(ms / n) + ' ' + name;
-  }
-  return Math.ceil(ms / n) + ' ' + name + 's';
-}
-
-
-/***/ }),
-
 /***/ 3528:
 /***/ ((module) => {
 
@@ -20162,9 +20162,6 @@ class StreamHandler extends AsyncResource {
     this.body = body
     this.onInfo = onInfo || null
     this.throwOnError = throwOnError || false
-    // Set once the factory's writable is tracked: from then on its lifecycle
-    // owns the callback, which must not be invoked from onError.
-    this.responseStarted = false
 
     if (util.isStream(body)) {
       body.on('error', (err) => {
@@ -20243,16 +20240,12 @@ class StreamHandler extends AsyncResource {
         }
 
         this.callback = null
-        if (callback) {
-          this.runInAsyncScope(callback, null, err || null, { opaque, trailers })
-        }
+        this.runInAsyncScope(callback, null, err || null, { opaque, trailers })
 
         if (err) {
           abort()
         }
       })
-
-      this.responseStarted = true
     }
 
     res.on('drain', resume)
@@ -20296,7 +20289,7 @@ class StreamHandler extends AsyncResource {
     if (res) {
       this.res = null
       util.destroy(res, err)
-    } else if (callback && !this.responseStarted) {
+    } else if (callback) {
       this.callback = null
       queueMicrotask(() => {
         this.runInAsyncScope(callback, null, err, { opaque })
@@ -24081,31 +24074,9 @@ class Parser {
   finish () {
     assert(currentParser === null)
     assert(this.ptr != null)
+    assert(!this.paused)
 
     const { llhttp } = this
-
-    // The peer closed the connection. If the body parser was paused by
-    // backpressure we must finish parsing before signalling EOF, otherwise
-    // llhttp_finish() would crash (it used to assert !paused) or report a
-    // half-parsed message. Backpressure is advisory here: onData keeps buffering
-    // delivered bytes into the response stream, so resume across pauses and
-    // drain whatever is still buffered on the socket. A Content-Length/chunked
-    // body reaches on_message_complete during execute(); an EOF-delimited body
-    // stays paused (its length is unknown) and is completed by llhttp_finish().
-    if (this.paused) {
-      let data
-      do {
-        llhttp.llhttp_resume(this.ptr)
-        this.paused = false
-        data = this.socket.read() || EMPTY_BUF
-        this.execute(data)
-      } while (this.paused && data.length > 0)
-
-      if (this.paused) {
-        llhttp.llhttp_resume(this.ptr)
-        this.paused = false
-      }
-    }
 
     let ret
 
@@ -27067,36 +27038,18 @@ class EnvHttpProxyAgent extends DispatcherBase {
 
     const { httpProxy, httpsProxy, noProxy, ...agentOpts } = opts
 
-    // The environment picks the route (direct, NO_PROXY or proxied), so the
-    // TLS options for the target must apply on every route, merged the same
-    // way: field by field, `connect` over `requestTls` over `tls`. The direct
-    // Agent reads them from `connect` and `tls`, a ProxyAgent from
-    // `requestTls`. A `connect` function is a custom connector: it is used
-    // as-is on direct routes and cannot be applied to the target of a proxy.
-    const { connect, tls, requestTls } = agentOpts
-    const connectOpts = typeof connect === 'function' ? undefined : connect
-    const tlsOpts = typeof tls === 'object' ? tls : undefined
-
-    this[kNoProxyAgent] = new Agent(
-      requestTls && typeof connect !== 'function'
-        ? { ...agentOpts, connect: { ...requestTls, ...connect } }
-        : agentOpts
-    )
-
-    const proxyOpts = connectOpts || tlsOpts
-      ? { ...agentOpts, requestTls: { ...tlsOpts, ...requestTls, ...connectOpts } }
-      : agentOpts
+    this[kNoProxyAgent] = new Agent(agentOpts)
 
     const HTTP_PROXY = httpProxy ?? process.env.http_proxy ?? process.env.HTTP_PROXY
     if (HTTP_PROXY) {
-      this[kHttpProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTP_PROXY })
+      this[kHttpProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTP_PROXY })
     } else {
       this[kHttpProxyAgent] = this[kNoProxyAgent]
     }
 
     const HTTPS_PROXY = httpsProxy ?? process.env.https_proxy ?? process.env.HTTPS_PROXY
     if (HTTPS_PROXY) {
-      this[kHttpsProxyAgent] = new ProxyAgent({ ...proxyOpts, uri: HTTPS_PROXY })
+      this[kHttpsProxyAgent] = new ProxyAgent({ ...agentOpts, uri: HTTPS_PROXY })
     } else {
       this[kHttpsProxyAgent] = this[kHttpProxyAgent]
     }
@@ -27816,10 +27769,7 @@ class ProxyAgent extends DispatcherBase {
       : []
     this[kRequestTls] = opts.requestTls
     this[kProxyTls] = opts.proxyTls
-    // Copy the caller's headers: proxy-authorization is added below, and it
-    // must not leak into an object the caller shares with other agents (such
-    // as the HTTP and HTTPS proxies of an EnvHttpProxyAgent) or requests.
-    this[kProxyHeaders] = { ...opts.headers }
+    this[kProxyHeaders] = opts.headers || {}
     this[kTunnelProxy] = proxyTunnel
 
     if (opts.auth && opts.token) {
@@ -28034,9 +27984,6 @@ const globalDispatcher = Symbol.for('undici.globalDispatcher.1')
 const { InvalidArgumentError } = __nccwpck_require__(8707)
 const Agent = __nccwpck_require__(7405)
 
-// Fallback storage for when globalThis is not extensible (e.g. frozen)
-let fallbackDispatcher
-
 if (getGlobalDispatcher() === undefined) {
   setGlobalDispatcher(new Agent())
 }
@@ -28045,27 +27992,16 @@ function setGlobalDispatcher (agent) {
   if (!agent || typeof agent.dispatch !== 'function') {
     throw new InvalidArgumentError('Argument agent must implement Agent')
   }
-
-  try {
-    Object.defineProperty(globalThis, globalDispatcher, {
-      value: agent,
-      writable: true,
-      enumerable: false,
-      configurable: false
-    })
-  } catch (err) {
-    // globalThis is not extensible (e.g. Object.freeze(globalThis))
-    // Use fallback storage instead
-    if (err instanceof TypeError) {
-      fallbackDispatcher = agent
-      return
-    }
-    throw err
-  }
+  Object.defineProperty(globalThis, globalDispatcher, {
+    value: agent,
+    writable: true,
+    enumerable: false,
+    configurable: false
+  })
 }
 
 function getGlobalDispatcher () {
-  return globalThis[globalDispatcher] ?? fallbackDispatcher
+  return globalThis[globalDispatcher]
 }
 
 module.exports = {
@@ -28248,17 +28184,8 @@ class RedirectHandler {
     // Remove headers referring to the original URL.
     // By default it is Host only, unless it's a 303 (see below), which removes also all Content-* headers.
     // https://tools.ietf.org/html/rfc7231#section-6.4
-    // this.opts.origin may be a URL object or a non-canonical string, while
-    // origin is always URL.origin, so compare normalized origins.
-    const crossOrigin = !this.opts.origin || new URL(this.opts.origin).origin !== origin
-    this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, crossOrigin)
+    this.opts.headers = cleanRequestHeaders(this.opts.headers, statusCode === 303, this.opts.origin !== origin)
     this.opts.path = path
-    if (crossOrigin && this.opts.servername != null) {
-      // A TLS servername chosen for the original host must not be used to
-      // verify the certificate of another origin. Let the next request derive
-      // it from the new host instead.
-      this.opts.servername = null
-    }
     this.opts.origin = origin
     this.opts.maxRedirections = 0
     this.opts.query = null
@@ -44844,7 +44771,7 @@ const {
   kReceivedClose,
   kResponse
 } = __nccwpck_require__(1216)
-const { fireEvent, failWebsocketConnection, isConnecting, isClosing, isClosed, isEstablished, parseExtensions } = __nccwpck_require__(8625)
+const { fireEvent, failWebsocketConnection, isClosing, isClosed, isEstablished, parseExtensions } = __nccwpck_require__(8625)
 const { channels } = __nccwpck_require__(2414)
 const { CloseEvent } = __nccwpck_require__(5188)
 const { makeRequest } = __nccwpck_require__(9967)
@@ -44943,10 +44870,7 @@ function establishWebSocketConnection (url, protocols, client, ws, onEstablish, 
       // 1. If response is a network error or its status is not 101,
       //    fail the WebSocket connection.
       if (response.type === 'error' || response.status !== 101) {
-        // close() aborts the fetch after it has already failed the connection.
-        if (isConnecting(ws)) {
-          failWebsocketConnection(ws, 'Received network error or non-101 status code.')
-        }
+        failWebsocketConnection(ws, 'Received network error or non-101 status code.')
         return
       }
 
@@ -46507,7 +46431,7 @@ module.exports = {
 
 const { kReadyState, kController, kResponse, kBinaryType, kWebSocketURL } = __nccwpck_require__(1216)
 const { states, opcodes } = __nccwpck_require__(736)
-const { ErrorEvent, CloseEvent, createFastMessageEvent } = __nccwpck_require__(5188)
+const { ErrorEvent, createFastMessageEvent } = __nccwpck_require__(5188)
 const { isUtf8 } = __nccwpck_require__(4573)
 const { collectASequenceOfCodePointsFast, removeHTTPWhitespace } = __nccwpck_require__(1900)
 
@@ -46707,26 +46631,11 @@ function failWebsocketConnection (ws, reason) {
     response.socket.destroy()
   }
 
-  // A connection that was never established has no socket close listener,
-  // so the connection is closed here instead of in onSocketClose.
-  const wasConnecting = isConnecting(ws)
-
-  if (wasConnecting) {
-    ws[kReadyState] = states.CLOSED
-  }
-
   if (reason) {
     // TODO: process.nextTick
     fireEvent('error', ws, (type, init) => new ErrorEvent(type, init), {
       error: new Error(reason),
       message: reason
-    })
-  }
-
-  if (wasConnecting) {
-    fireEvent('close', ws, (type, init) => new CloseEvent(type, init), {
-      wasClean: false,
-      code: 1006
     })
   }
 }
@@ -53085,9 +52994,8 @@ function normalizeZ(c, points) {
     return points.map((p, i) => c.fromAffine(p.toAffine(invertedZs[i])));
 }
 function validateW(W, bits, min = 1) {
-    (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .anumber */ .Fe)(W, 'windowSize');
-    if (W < min || W > bits)
-        throw new RangeError('invalid window size, expected [' + min + '..' + bits + '], got W=' + W);
+    if (!Number.isSafeInteger(W) || W < min || W > bits)
+        throw new Error('invalid window size, expected [' + min + '..' + bits + '], got W=' + W);
 }
 // Rough per-point heap estimate for the {@link TABLE_BYTES_MAX} cap: up to 4 projective/extended
 // coordinates of Fp.BYTES each, plus bigint/object overhead. Callers pass the point count of the
@@ -53095,7 +53003,7 @@ function validateW(W, bits, min = 1) {
 function validateTableBytes(numPoints, fpBytes) {
     const bytes = numPoints * (4 * fpBytes + 128);
     if (bytes > TABLE_BYTES_MAX)
-        throw new RangeError('invalid window size: table would need ~' +
+        throw new Error('invalid window size: table would need ~' +
             Math.ceil(bytes / 2 ** 20) +
             ' MiB, max ' +
             TABLE_BYTES_MAX / 2 ** 20 +
@@ -53641,11 +53549,11 @@ function pippenger(c, points, scalars) {
  *
  * Not constant-time (zero digits are skipped): public inputs only.
  * @param c - Curve Point constructor
- * @param points - array of L curve points used to build the tables at construction
+ * @param points - array of L curve points, captured by the returned closure
  * @param windowSize - window width W in bits, from 2 to Fn.BITS; also capped so the
  *   per-closure tables stay under ~2 GiB
  * @returns Function which multiplies points with scalars. The closure accepts at most
- *   L scalars even if the caller later resizes the array. Omitted trailing scalars count as zero.
+ *   `points.length` scalars, and omitted trailing scalars are treated as zero.
  * @throws If the point set or precompute window is invalid. {@link Error}
  * @example
  * Interleaved wNAF multi-scalar multiplication (MSM, Pa + Qb + Rc + ...).
@@ -53667,7 +53575,7 @@ function interleavedMSMUnsafe(c, points, windowSize) {
     const tables = points.map((p) => oddMultiples(p, 2 ** (windowSize - 2)));
     return (scalars) => {
         validateMSMScalars(scalars, fieldN);
-        if (scalars.length > tables.length)
+        if (scalars.length > points.length)
             throw new Error('array of scalars must not be larger than array of points');
         return wnafWalk(c.ZERO, tables, scalars.map((n) => wnafDigits(n, windowSize)));
     };
@@ -53722,27 +53630,21 @@ function createCurveFields(type, CURVE, curveOpts = {}, FpFnLE) {
         throw new Error(`expected valid ${type} CURVE object`);
     // Validate before reading Fp/Fn so explicit null fails with an options-object error.
     (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .validateObject */ .Q5)(curveOpts);
-    const _b = type === 'weierstrass' ? 'b' : 'd';
-    // Snapshot only own CURVE params: inherited Object.prototype keys (pollution) are ignored and
-    // keys inherited from other prototypes are rejected.
-    const own = {};
-    for (const p of ['p', 'n', 'h', 'Gx', 'Gy', 'a', _b]) {
-        const val = (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(CURVE, p);
-        if (val !== undefined)
-            own[p] = val;
-    }
     for (const p of ['p', 'n', 'h']) {
-        const val = own[p];
+        const val = CURVE[p];
         if (!((0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .isPosBig */ .Dp)(val) && val !== _0n))
             throw new Error(`CURVE.${p} must be positive bigint`);
     }
-    const Fp = createField(own.p, (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(curveOpts, 'Fp'), FpFnLE);
-    const Fn = createField(own.n, (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(curveOpts, 'Fn'), FpFnLE);
-    for (const p of ['Gx', 'Gy', 'a', _b]) {
-        if (!Fp.isValid(own[p]))
+    const Fp = createField(CURVE.p, curveOpts.Fp, FpFnLE);
+    const Fn = createField(CURVE.n, curveOpts.Fn, FpFnLE);
+    const _b = type === 'weierstrass' ? 'b' : 'd';
+    const params = ['Gx', 'Gy', 'a', _b];
+    for (const p of params) {
+        // @ts-ignore
+        if (!Fp.isValid(CURVE[p]))
             throw new Error(`CURVE.${p} must be valid field element of CURVE.Fp`);
     }
-    CURVE = Object.freeze({ ...CURVE, ...own });
+    CURVE = Object.freeze(Object.assign({}, CURVE));
     return { CURVE, Fp, Fn };
 }
 /**
@@ -54457,33 +54359,21 @@ class _Field {
             throw new Error('invalid field: expected ORDER > 1, got ' + ORDER);
         let _nbitLength = undefined;
         this.isLE = false;
-        // `null` and other non-objects are rejected; only an omitted argument means defaults.
-        (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .validateObject */ .Q5)(opts, {}, {
-            BITS: 'number',
-            sqrt: 'function',
-            isLE: 'boolean',
-            allowedLengths: 'object',
-            modFromBytes: 'boolean',
-        });
-        // Cached bit lengths are trusted here and should already be positive / consistent with ORDER.
-        // Read each option once as an own property: Object.prototype pollution is ignored.
-        const BITS = (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(opts, 'BITS');
-        const sqrt = (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(opts, 'sqrt');
-        const isLE = (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(opts, 'isLE');
-        const allowedLengths = (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(opts, 'allowedLengths');
-        const modFromBytes = (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* ._getOwnOption */ .v)(opts, 'modFromBytes');
-        if (typeof BITS === 'number')
-            _nbitLength = BITS;
-        if (typeof sqrt === 'function')
-            // `_Field.prototype` is frozen below, so custom sqrt hooks must become own properties
-            // explicitly instead of relying on writable prototype shadowing via assignment.
-            Object.defineProperty(this, 'sqrt', { value: sqrt, enumerable: true });
-        if (typeof isLE === 'boolean')
-            this.isLE = isLE;
-        if (allowedLengths)
-            this._lengths = Object.freeze(allowedLengths.slice());
-        if (typeof modFromBytes === 'boolean')
-            this._mod = modFromBytes;
+        if (opts != null && typeof opts === 'object') {
+            // Cached bit lengths are trusted here and should already be positive / consistent with ORDER.
+            if (typeof opts.BITS === 'number')
+                _nbitLength = opts.BITS;
+            if (typeof opts.sqrt === 'function')
+                // `_Field.prototype` is frozen below, so custom sqrt hooks must become own properties
+                // explicitly instead of relying on writable prototype shadowing via assignment.
+                Object.defineProperty(this, 'sqrt', { value: opts.sqrt, enumerable: true });
+            if (typeof opts.isLE === 'boolean')
+                this.isLE = opts.isLE;
+            if (opts.allowedLengths)
+                this._lengths = Object.freeze(opts.allowedLengths.slice());
+            if (typeof opts.modFromBytes === 'boolean')
+                this._mod = opts.modFromBytes;
+        }
         const { nBitLength, nByteLength } = nLength(ORDER, _nbitLength);
         if (nByteLength > 2048)
             throw new Error('invalid field: expected ORDER of <= 2048 bytes');
@@ -54566,7 +54456,6 @@ class _Field {
     }
     fromBytes(bytes, skipValidation = false) {
         (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .abytes */ .DO)(bytes);
-        (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .abool */ .e8)(skipValidation, 'skipValidation');
         const { _lengths: allowedLengths, BYTES, isLE, ORDER, _mod: modFromBytes } = this;
         if (allowedLengths) {
             // `allowedLengths` must list real positive byte lengths; otherwise empty input would get
@@ -54626,7 +54515,6 @@ class _Field {
  * @param opts - Field options such as bit length or endianness. See {@link FieldOpts}.
  * @returns Frozen field instance with a stable object shape. This wrapper forwards `opts` straight
  *   into `_Field`, so it inherits `_Field`'s assumptions about cached sizes and `allowedLengths`.
- * @throws If `opts` is not an object (including `null`) or an option has the wrong type. {@link TypeError}
  * @example
  * Construct one prime field with optional overrides.
  *
@@ -54747,7 +54635,6 @@ function getMinHashLength(fieldOrder) {
  * @param isLE - interpret hash bytes as LE num
  * @returns valid private scalar
  * @throws If the hash length or field order is invalid for scalar reduction. {@link Error}
- * @throws If `isLE` is not a boolean. {@link TypeError}
  * @example
  * Map hash output into a private scalar range.
  *
@@ -54757,7 +54644,6 @@ function getMinHashLength(fieldOrder) {
  */
 function mapHashToField(key, fieldOrder, isLE = false) {
     (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .abytes */ .DO)(key);
-    (0,_utils_js__WEBPACK_IMPORTED_MODULE_0__/* .abool */ .e8)(isLE, 'isLE');
     const len = key.length;
     const fieldLen = getFieldBytesLength(fieldOrder);
     const minLen = Math.max(getMinHashLength(fieldOrder), 16);
@@ -54809,7 +54695,6 @@ function mapHashToField(key, fieldOrder, isLE = false) {
 /* harmony export */   po: () => (/* binding */ randomBytes),
 /* harmony export */   r4: () => (/* binding */ inRange),
 /* harmony export */   tO: () => (/* binding */ aarray),
-/* harmony export */   v: () => (/* binding */ _getOwnOption),
 /* harmony export */   z: () => (/* binding */ numberToBytesLE),
 /* harmony export */   zW: () => (/* binding */ numberToHexUnpadded),
 /* harmony export */   zu: () => (/* binding */ aobject)
@@ -54889,13 +54774,8 @@ function astring(value, title = '') {
     }
     return value;
 }
-// Brand check via the built-in tag: plain, null-prototype, class-instance, cross-realm and Proxy
-// objects all report "[object Object]"; exotic built-ins (Date, Map, RegExp, Error, Promise, boxed
-// primitives, ArrayBuffer, typed arrays, arguments...) report their own tag and are rejected
-// instead of being silently treated as an empty options object.
 /**
- * Asserts something is an ordinary object: not null, an array, an ArrayBuffer view, or another
- * exotic built-in such as Date or Map. Prototype and realm do not matter.
+ * Asserts something is a plain object-ish value, not null or array.
  * @param value - Value to validate.
  * @param title - Label included in thrown errors.
  * @returns The validated object.
@@ -54908,46 +54788,11 @@ function astring(value, title = '') {
  * ```
  */
 function aobject(value, title = 'object') {
-    if (value === null ||
-        typeof value !== 'object' ||
-        Array.isArray(value) ||
-        ArrayBuffer.isView(value) ||
-        Object.prototype.toString.call(value) !== '[object Object]')
+    if (value === null || typeof value !== 'object' || Array.isArray(value))
         throw new TypeError(title === 'object'
             ? 'expected valid options object'
             : `"${title}" expected object, got type=${typeof value}`);
     return value;
-}
-const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-/**
- * Reads an optional option key once.
- * Own properties (data or getter) are used as-is. Keys inherited from `Object.prototype` are
- * treated as absent (prototype pollution is never consumed); keys inherited from any other
- * prototype are rejected.
- * @param options - Validated options object.
- * @param key - Option name to read.
- * @returns The option value, or undefined if omitted.
- * @throws If the key is inherited from a prototype other than `Object.prototype`. {@link TypeError}
- * @example
- * ```ts
- * const flag = _getOwnOption({ flag: true }, 'flag');
- * ```
- * @internal
- */
-function _getOwnOption(options, key) {
-    const o = options;
-    if (hasOwn(o, key))
-        return options[key];
-    if (!(key in o))
-        return undefined;
-    for (let p = Object.getPrototypeOf(o); p !== null; p = Object.getPrototypeOf(p)) {
-        if (!hasOwn(p, key))
-            continue;
-        if (p === Object.prototype)
-            return undefined; // pollution: ignore
-        throw new TypeError(`param "${String(key)}" is invalid: expected own property`);
-    }
-    return undefined;
 }
 /**
  * Asserts something is a function.
@@ -55369,10 +55214,10 @@ function bitLen(n) {
  * NOTE: first bit position is 0 (same as arrays)
  * Same as `!!+Array.from(n.toString(2)).reverse()[pos]`
  * @param n - Source value.
- * @param pos - Bit position, a non-negative safe integer.
+ * @param pos - Bit position. Negative positions are passed through to raw
+ *   bigint shift semantics; because the mask is built as `1n << pos`,
+ *   they currently collapse to `0n` and make the helper a no-op.
  * @returns Bit as bigint.
- * @throws On wrong argument types. {@link TypeError}
- * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Gets single bit at position.
  *
@@ -55383,17 +55228,16 @@ function bitLen(n) {
 function bitGet(n, pos) {
     if (typeof n !== 'bigint')
         throw new TypeError('"n" expected bigint, got type=' + typeof n);
-    anumber(pos, 'pos');
+    asafenumber(pos, 'pos');
     return (n >> BigInt(pos)) & _1n;
 }
 /**
  * Sets single bit at position.
  * @param n - Source value.
- * @param pos - Bit position, a non-negative safe integer.
+ * @param pos - Bit position. Negative positions are passed through to raw bigint shift semantics,
+ *   so they currently behave like left shifts.
  * @param value - Whether the bit should be set.
  * @returns Updated bigint.
- * @throws On wrong argument types. {@link TypeError}
- * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Sets single bit at position.
  *
@@ -55404,7 +55248,7 @@ function bitGet(n, pos) {
 function bitSet(n, pos, value) {
     if (typeof n !== 'bigint')
         throw new TypeError('"n" expected bigint, got type=' + typeof n);
-    anumber(pos, 'pos');
+    asafenumber(pos, 'pos');
     abool(value, 'value');
     const mask = _1n << BigInt(pos);
     // Clearing needs AND-not here; OR with zero leaves an already-set bit untouched.
@@ -55413,10 +55257,9 @@ function bitSet(n, pos, value) {
 /**
  * Calculate mask for N bits. Not using ** operator with bigints because of old engines.
  * Same as BigInt(`0b${Array(i).fill('1').join('')}`)
- * @param n - Number of bits, a non-negative safe integer.
+ * @param n - Number of bits. Negative widths are currently passed through to raw bigint shift
+ *   semantics and therefore produce `-1n`.
  * @returns Bitmask value.
- * @throws On wrong argument types. {@link TypeError}
- * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Calculate mask for N bits.
  *
@@ -55425,7 +55268,7 @@ function bitSet(n, pos, value) {
  * ```
  */
 const bitMask = (n) => {
-    anumber(n, 'n');
+    asafenumber(n, 'n');
     return (_1n << BigInt(n)) - _1n;
 };
 /**
@@ -55533,22 +55376,14 @@ function validateObject(object, fields = {}, optFields = {}, title = 'object') {
     aobject(optFields, 'optFields');
     function checkField(fieldName, expectedType, isOpt) {
         const label = title === 'object' ? `param "${String(fieldName)}"` : `"${title}.${String(fieldName)}"`;
-        // Config fields must be explicit own properties: callers keep reading the same options object
-        // after validation (via `_getOwnOption`). Keys inherited from `Object.prototype` are treated as
-        // absent; keys inherited from other prototypes are rejected.
+        // Config fields must be explicit own properties. Optional inherited values are rejected too
+        // because callers keep reading the same options object after validation.
+        const val = object[fieldName];
         // Runtime objects such as Field instances intentionally satisfy required method slots
         // via their shared prototype.
-        let val;
-        if (!isOpt && expectedType === 'function') {
-            val = object[fieldName];
-        }
-        else {
-            try {
-                val = _getOwnOption(object, fieldName);
-            }
-            catch {
-                throw new TypeError(`${label} is invalid: expected own property`);
-            }
+        if (!Object.hasOwn(object, fieldName) &&
+            (isOpt ? val !== undefined : expectedType !== 'function')) {
+            throw new TypeError(`${label} is invalid: expected own property`);
         }
         if (isOpt && val === undefined)
             return;
@@ -55580,7 +55415,7 @@ const notImplemented = () => {
 
 /***/ }),
 
-/***/ 2727:
+/***/ 5108:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 
@@ -55593,15 +55428,8 @@ __nccwpck_require__.d(__webpack_exports__, {
 // UNUSED EXPORTS: _SHA224, _SHA256, _SHA384, _SHA512, _SHA512_224, _SHA512_256, sha224, sha384, sha512_224, sha512_256
 
 ;// CONCATENATED MODULE: ./node_modules/@noble/hashes/_u64.js
-/**
- * Internal helpers for u64.
- * BigUint64Array is too slow as per 2026, so we implement it using
- * Uint32Array.
- * @privateRemarks TODO: re-check {@link https://issues.chromium.org/issues/42212588}
- * @module
- */
-const U32_MASK64 = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => BigInt(2 ** 32 - 1))()));
-const _32n = /* @__PURE__ */ (/* unused pure expression or super */ null && (BigInt(32)));
+const U32_MASK64 = /* @__PURE__ */ (() => BigInt(2 ** 32 - 1))();
+const _32n = /* @__PURE__ */ BigInt(32);
 // Split bigint into two 32-bit halves. With `le=true`, returned fields become `{ h: low, l: high
 // }` to match little-endian word order rather than the property names.
 function fromBig(n, le = false) {
@@ -55753,10 +55581,6 @@ class HashMD {
     pos = 0;
     destroyed = false;
     constructor(blockLen, outputLen, padOffset, isLE) {
-        (0,utils/* anumber */.Fe)(blockLen, 'blockLen');
-        (0,utils/* anumber */.Fe)(outputLen, 'outputLen');
-        (0,utils/* anumber */.Fe)(padOffset, 'padOffset');
-        (0,utils/* abool */.e8)(isLE, 'isLE');
         this.blockLen = blockLen;
         this.outputLen = outputLen;
         this.padOffset = padOffset;
@@ -55775,17 +55599,6 @@ class HashMD {
             // Fast path only when there is no buffered partial block: `take === blockLen` implies
             // `this.pos === 0`, so we can process full blocks directly from the input view.
             if (take === blockLen) {
-                // A lone full block (e.g. HMAC's key pad) is cheaper to copy through the internal buffer
-                // than to wrap in a fresh DataView. Wipe the copy: it may be key material. The byteLength
-                // check keeps the DataView RangeError for inputs whose `length` overstates their bytes.
-                if (len - pos < 2 * blockLen && data.byteLength - pos >= blockLen) {
-                    buffer.set(len === blockLen ? data : data.subarray(pos, pos + blockLen));
-                    this.process(view, 0);
-                    buffer.fill(0);
-                    pos += blockLen;
-                    processed = true;
-                    continue;
-                }
                 const dataView = (0,utils/* createView */.O8)(data);
                 for (; blockLen <= len - pos; pos += blockLen)
                     this.process(dataView, pos);
@@ -55837,6 +55650,8 @@ class HashMD {
         // The final block above is processed outside update(), so the shared message-schedule
         // buffers (e.g. SHA256_W) would otherwise retain input-derived words after digest().
         this.roundClean();
+        // digest() passes our own `buffer` as `out`; reuse its cached view instead of allocating one.
+        const oview = out === buffer ? view : (0,utils/* createView */.O8)(out);
         const len = this.outputLen;
         // NOTE: we do division by 4 later, which must be fused in single op with modulo by JIT
         const outLen = len / 4;
@@ -55844,22 +55659,8 @@ class HashMD {
         // Subclass-misconfiguration invariant: outputLen must be 32-bit aligned and fit the state.
         if (len % 4 || outLen > state.length)
             throw new Error('invalid outputLen');
-        // Plain byte stores: a DataView over `out` would be a fresh allocation on every digest.
-        for (let i = 0, p = 0; i < outLen; i++, p += 4) {
-            const w = state[i];
-            if (isLE) {
-                out[p] = w;
-                out[p + 1] = w >>> 8;
-                out[p + 2] = w >>> 16;
-                out[p + 3] = w >>> 24;
-            }
-            else {
-                out[p] = w >>> 24;
-                out[p + 1] = w >>> 16;
-                out[p + 2] = w >>> 8;
-                out[p + 3] = w;
-            }
-        }
+        for (let i = 0; i < outLen; i++)
+            oview.setUint32(4 * i, state[i], isLE);
     }
     digest() {
         const { buffer, outputLen } = this;
@@ -55890,52 +55691,22 @@ class HashMD {
  * Initial SHA-2 state: fractional parts of square roots of first 16 primes 2..53.
  * Check out `test/misc/sha2-gen-iv.js` for recomputation guide.
  */
-/**
- * Derives the first 32 fractional bits of `fn(p)` for the first `out.length` primes `p`, verified
- * against a 32-bit rolling checksum (`31 * h + w`) so a broken root implementation fails fast.
- * @param out - destination typed array to fill
- * @param fn - root function (`Math.sqrt` or `Math.cbrt`)
- * @param check - expected 32-bit signed polynomial checksum over the derived words
- * @returns The filled `out` array.
- * @throws If the derived words fail the integrity checksum. {@link Error}
- * @example
- * ```ts
- * import { _primeRoots } from '@noble/hashes/_md.js';
- * const iv = _primeRoots(new Uint32Array(8), Math.sqrt, -1516613119);
- * ```
- * @internal
- */
-function _primeRoots(out, fn, check) {
-    let h = 0;
-    for (let p = 2, i = 0; i < out.length; p++) {
-        let d = 2;
-        while (p % d)
-            d++;
-        if (d === p) {
-            const w = ((fn(p) % 1) * 2 ** 32) | 0;
-            out[i++] = w;
-            h = ((h << 5) - h + w) | 0;
-        }
-    }
-    if (h !== check)
-        throw new Error('invalid SHA2 constants');
-    return out;
-}
 /** Initial SHA256 state from RFC 6234 §6.1: the first 32 bits of the fractional parts of the
  * square roots of the first eight prime numbers. Exported as a shared table; callers must treat
  * it as read-only because constructors copy words from it by index. */
-const SHA256_IV = /* @__PURE__ */ _primeRoots(
-/* @__PURE__ */ new Uint32Array(8), Math.sqrt, -1516613119);
+const SHA256_IV = /* @__PURE__ */ Uint32Array.from([
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+]);
 /** Initial SHA224 state `H(0)` from RFC 6234 §6.1. Exported as a shared table; callers must
  * treat it as read-only because constructors copy words from it by index. */
-const _md_SHA224_IV = /* @__PURE__ */ Uint32Array.from([
+const SHA224_IV = /* @__PURE__ */ Uint32Array.from([
     0xc1059ed8, 0x367cd507, 0x3070dd17, 0xf70e5939, 0xffc00b31, 0x68581511, 0x64f98fa7, 0xbefa4fa4,
 ]);
 /** Initial SHA384 state from RFC 6234 §6.3: eight RFC 64-bit `H(0)` words stored as sixteen
  * big-endian 32-bit halves. Derived from the fractional parts of the square roots of the ninth
  * through sixteenth prime numbers. Exported as a shared table; callers must treat it as read-only
  * because constructors copy halves from it by index. */
-const _md_SHA384_IV = /* @__PURE__ */ Uint32Array.from([
+const SHA384_IV = /* @__PURE__ */ Uint32Array.from([
     0xcbbb9d5d, 0xc1059ed8, 0x629a292a, 0x367cd507, 0x9159015a, 0x3070dd17, 0x152fecd8, 0xf70e5939,
     0x67332667, 0xffc00b31, 0x8eb44a87, 0x68581511, 0xdb0c2e0d, 0x64f98fa7, 0x47b5481d, 0xbefa4fa4,
 ]);
@@ -55958,189 +55729,115 @@ const SHA512_IV = /* @__PURE__ */ Uint32Array.from([
  */
 
 
+
 /**
  * SHA-224 / SHA-256 round constants from RFC 6234 §5.1: the first 32 bits
  * of the cube roots of the first 64 primes (2..311).
- * Derived at import time with a 32-bit integrity checksum (~6,483-ULP margin to nearest boundary).
  */
-const SHA256_K = /* @__PURE__ */ _primeRoots(
-/* @__PURE__ */ new Int32Array(64), Math.cbrt, -366505483);
-/**
- * Reusable 16-word rolling SHA-224 / SHA-256 message schedule (off-heap Int32Array avoids
- * V8 on-heap pointer arithmetic and JSC bit-31 deopts). Shared with the short one-shot path.
- */
-const SHA256_W = /* @__PURE__ */ new Int32Array(/* @__PURE__ */ new ArrayBuffer(64));
-// Reuse the rolling schedule and chaining state for short one-shot calls. Reentrant calls get
-// private scratch; both are wiped after every call, including exceptional exits.
-let sha256OneShotBusy = false;
-function setBig32(out, pos, word) {
-    out[pos] = word >>> 24;
-    out[pos + 1] = word >>> 16;
-    out[pos + 2] = word >>> 8;
-    out[pos + 3] = word;
-}
-/** Reusable SHA-224 / SHA-256 chaining state for short one-shot calls. */
-const SHA256_S = /* @__PURE__ */ new Int32Array(8);
-// Shared two-round ring compressor used by both SHA2_32B.process() and the short one-shot path.
-// S is the chaining value (updated in place); W is the loaded block and is clobbered. S and W are
-// Int32Arrays: JSC deoptimizes Uint32Array loads with bit 31 set.
-// This stays outside the lease's try/finally: wrapping the hot loop in a finally region prevents
-// V8 from optimizing it.
-// BEGIN generated SHA-256 compression
-// Generated by test/misc/unrolled-sha2.js from FIPS 180-4. Do not edit by hand.
 // prettier-ignore
-function sha256Compress(S, W) {
-    let A = S[0], B = S[1], C = S[2], D = S[3], E = S[4], F = S[5], G = S[6], H = S[7];
-    let T1 = 0, T2 = 0;
-    for (let i = 0; i < 64; i += 2) {
-        const j = i & 15;
-        let w0 = W[j];
-        if (i >= 16) {
-            const W15 = W[(j + 1) & 15], W2 = W[(j + 14) & 15];
-            w0 = (((w0 + (((W15 >>> 7) | (W15 << 25)) ^ ((W15 >>> 18) | (W15 << 14)) ^ (W15 >>> 3))) | 0) + ((W[(j + 9) & 15] + (((W2 >>> 17) | (W2 << 15)) ^ ((W2 >>> 19) | (W2 << 13)) ^ (W2 >>> 10))) | 0)) | 0;
-            W[j] = w0;
-        }
-        T1 = (((((H + SHA256_K[i]) | 0) + w0) | 0) + (G ^ (E & (F ^ G)))) | 0;
-        T1 = (T1 + (((E >>> 6) | (E << 26)) ^ ((E >>> 11) | (E << 21)) ^ ((E >>> 25) | (E << 7)))) | 0;
-        T2 = ((((A >>> 2) | (A << 30)) ^ ((A >>> 13) | (A << 19)) ^ ((A >>> 22) | (A << 10))) + ((A & B) ^ (C & (A ^ B)))) | 0;
-        H = G;
-        G = F;
-        F = E;
-        E = (D + T1) | 0;
-        D = C;
-        C = B;
-        B = A;
-        A = (T1 + T2) | 0;
-        const j1 = (i + 1) & 15;
-        let w1 = W[j1];
-        if (i >= 16) {
-            const W15 = W[(j1 + 1) & 15], W2 = W[(j1 + 14) & 15];
-            w1 = (((w1 + (((W15 >>> 7) | (W15 << 25)) ^ ((W15 >>> 18) | (W15 << 14)) ^ (W15 >>> 3))) | 0) + ((W[(j1 + 9) & 15] + (((W2 >>> 17) | (W2 << 15)) ^ ((W2 >>> 19) | (W2 << 13)) ^ (W2 >>> 10))) | 0)) | 0;
-            W[j1] = w1;
-        }
-        T1 = (((((H + SHA256_K[i + 1]) | 0) + w1) | 0) + (G ^ (E & (F ^ G)))) | 0;
-        T1 = (T1 + (((E >>> 6) | (E << 26)) ^ ((E >>> 11) | (E << 21)) ^ ((E >>> 25) | (E << 7)))) | 0;
-        T2 = ((((A >>> 2) | (A << 30)) ^ ((A >>> 13) | (A << 19)) ^ ((A >>> 22) | (A << 10))) + ((A & B) ^ (C & (A ^ B)))) | 0;
-        H = G;
-        G = F;
-        F = E;
-        E = (D + T1) | 0;
-        D = C;
-        C = B;
-        B = A;
-        A = (T1 + T2) | 0;
-    }
-    S[0] = (A + S[0]) | 0;
-    S[1] = (B + S[1]) | 0;
-    S[2] = (C + S[2]) | 0;
-    S[3] = (D + S[3]) | 0;
-    S[4] = (E + S[4]) | 0;
-    S[5] = (F + S[5]) | 0;
-    S[6] = (G + S[6]) | 0;
-    S[7] = (H + S[7]) | 0;
-}
-// END generated SHA-256 compression
-// Messages of 0..55 bytes pad to one block and 56..119 bytes to exactly two. Both geometries go
-// through one loop and one compressor: separately spelled-out one- and two-block cores would
-// each carry another textual copy of the round function into every sha256 bundle.
-// The caller owns and wipes W and S.
-function sha256OneShotCore(input, len, IV, outputLen, W, S) {
-    // The exported IV tables are mutable for backwards compatibility; read them on every call.
-    // Native conversion avoids JSC int32-overflow OSR exits on bit-31 IV words.
-    S.set(IV);
-    for (let start = 0;; start += 64) {
-        // Message bytes inside this block: 0 when the second block holds only padding.
-        const blockLen = Math.min(64, Math.max(0, len - start));
-        let pos = 0;
-        for (; pos + 4 <= blockLen; pos += 4) {
-            const offset = start + pos;
-            W[pos >>> 2] =
-                (input[offset] << 24) |
-                    (input[offset + 1] << 16) |
-                    (input[offset + 2] << 8) |
-                    input[offset + 3];
-        }
-        // Initialize every remaining padding word, even if a stateful call used W earlier.
-        for (let i = pos >>> 2; i < 16; i++)
-            W[i] = 0;
-        let word = 0;
-        let shift = 24;
-        for (; pos < blockLen; pos++, shift -= 8)
-            word |= input[start + pos] << shift;
-        // The 0x80 terminator follows the last message byte: it lands in the block where the message
-        // ends, which is the second one only if the message fills the first block completely.
-        if (len >= start && blockLen < 64)
-            W[pos >>> 2] = word | (0x80 << shift);
-        // The 64-bit length needs 8 bytes after the terminator; len <= 119 keeps the high word zero.
-        const last = len - start < 56;
-        if (last)
-            W[15] = len * 8;
-        sha256Compress(S, W);
-        if (last)
-            break;
-    }
-    const out = new Uint8Array(outputLen);
-    for (let pos = 0; pos < outputLen; pos += 4)
-        setBig32(out, pos, S[pos >>> 2]);
-    return out;
-}
-function sha256HashOneShot(input, len, IV, outputLen) {
-    const shared = !sha256OneShotBusy;
-    const W = shared ? SHA256_W : new Int32Array(16);
-    const S = shared ? SHA256_S : new Int32Array(8);
-    if (shared)
-        sha256OneShotBusy = true;
-    try {
-        return sha256OneShotCore(input, len, IV, outputLen, W, S);
-    }
-    finally {
-        for (let i = 0; i < 16; i++)
-            W[i] = 0;
-        for (let i = 0; i < 8; i++)
-            S[i] = 0;
-        if (shared)
-            sha256OneShotBusy = false;
-    }
-}
-function sha256Wrap(stateful, IV) {
-    const outputLen = stateful.outputLen;
-    return (0,utils/* _wrapShortHash */.ys)(stateful, 119, (input, len) => sha256HashOneShot(input, len, IV, outputLen));
-}
+const SHA256_K = /* @__PURE__ */ Uint32Array.from([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+/** Reusable SHA-224 / SHA-256 message schedule buffer `W_t` from RFC 6234 §6.2 step 1. */
+const SHA256_W = /* @__PURE__ */ new Uint32Array(64);
 /** Internal SHA-224 / SHA-256 compression engine from RFC 6234 §6.2. */
 class SHA2_32B extends HashMD {
-    // Chaining value in one Int32Array(8), updated in place by the shared sha256Compress().
-    S;
+    // We cannot use array here since array allows indexing by variable
+    // which means optimizer/compiler cannot use registers.
+    // Numeric initializers matter: starting the fields as `undefined` changes
+    // V8's field representation and makes sha256 3x slower (measured).
+    A = 0;
+    B = 0;
+    C = 0;
+    D = 0;
+    E = 0;
+    F = 0;
+    G = 0;
+    H = 0;
     constructor(outputLen, IV) {
         super(64, outputLen, 8, false);
-        const S = new Int32Array(8);
-        S.set(IV);
-        this.S = S;
+        this.A = IV[0] | 0;
+        this.B = IV[1] | 0;
+        this.C = IV[2] | 0;
+        this.D = IV[3] | 0;
+        this.E = IV[4] | 0;
+        this.F = IV[5] | 0;
+        this.G = IV[6] | 0;
+        this.H = IV[7] | 0;
     }
     get() {
-        // Live view, not a copy: `digestInto()` only reads `outputLen / 4` words from it, and a copy
-        // would leave an unwipeable duplicate of the state behind.
-        return this.S;
+        const { A, B, C, D, E, F, G, H } = this;
+        return [A, B, C, D, E, F, G, H];
+    }
+    // prettier-ignore
+    set(A, B, C, D, E, F, G, H) {
+        this.A = A | 0;
+        this.B = B | 0;
+        this.C = C | 0;
+        this.D = D | 0;
+        this.E = E | 0;
+        this.F = F | 0;
+        this.G = G | 0;
+        this.H = H | 0;
     }
     _cloneInto(to) {
-        (to ||= new this.constructor()).S.set(this.S);
+        (to ||= new this.constructor()).set(...this.get());
         return this._cloneIntoMeta(to);
     }
     process(view, offset) {
+        // Extend the first 16 words into the remaining 48 words w[16..63] of the message schedule array
         for (let i = 0; i < 16; i++, offset += 4)
-            SHA256_W[i] = view.getInt32(offset, false);
-        sha256Compress(this.S, SHA256_W);
+            SHA256_W[i] = view.getUint32(offset, false);
+        for (let i = 16; i < 64; i++) {
+            const W15 = SHA256_W[i - 15];
+            const W2 = SHA256_W[i - 2];
+            const s0 = (0,utils/* rotr */.Ow)(W15, 7) ^ (0,utils/* rotr */.Ow)(W15, 18) ^ (W15 >>> 3);
+            const s1 = (0,utils/* rotr */.Ow)(W2, 17) ^ (0,utils/* rotr */.Ow)(W2, 19) ^ (W2 >>> 10);
+            SHA256_W[i] = (s1 + SHA256_W[i - 7] + s0 + SHA256_W[i - 16]) | 0;
+        }
+        // Compression function main loop, 64 rounds
+        let { A, B, C, D, E, F, G, H } = this;
+        for (let i = 0; i < 64; i++) {
+            const sigma1 = (0,utils/* rotr */.Ow)(E, 6) ^ (0,utils/* rotr */.Ow)(E, 11) ^ (0,utils/* rotr */.Ow)(E, 25);
+            const T1 = (H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i]) | 0;
+            const sigma0 = (0,utils/* rotr */.Ow)(A, 2) ^ (0,utils/* rotr */.Ow)(A, 13) ^ (0,utils/* rotr */.Ow)(A, 22);
+            const T2 = (sigma0 + Maj(A, B, C)) | 0;
+            H = G;
+            G = F;
+            F = E;
+            E = (D + T1) | 0;
+            D = C;
+            C = B;
+            B = A;
+            A = (T1 + T2) | 0;
+        }
+        // Add the compressed chunk to the current hash value
+        A = (A + this.A) | 0;
+        B = (B + this.B) | 0;
+        C = (C + this.C) | 0;
+        D = (D + this.D) | 0;
+        E = (E + this.E) | 0;
+        F = (F + this.F) | 0;
+        G = (G + this.G) | 0;
+        H = (H + this.H) | 0;
+        this.set(A, B, C, D, E, F, G, H);
     }
     roundClean() {
-        for (let i = 0; i < 16; i++)
-            SHA256_W[i] = 0;
+        (0,utils/* clean */.uH)(SHA256_W);
     }
     destroy() {
         // HashMD callers route post-destroy usability through `destroyed`; zeroizing alone still leaves
         // update()/digest() callable on reused instances.
         this.destroyed = true;
-        this.buffer.fill(0);
-        for (let i = 0; i < 8; i++)
-            this.S[i] = 0;
+        this.set(0, 0, 0, 0, 0, 0, 0, 0);
+        (0,utils/* clean */.uH)(this.buffer);
     }
 }
 /** Internal SHA-256 hash class grounded in RFC 6234 §6.2. */
@@ -56152,238 +55849,180 @@ class _SHA256 extends SHA2_32B {
 /** Internal SHA-224 hash class grounded in RFC 6234 §6.2 and §8.5. */
 class _SHA224 extends SHA2_32B {
     constructor() {
-        super(28, _md_SHA224_IV);
+        super(28, SHA224_IV);
     }
 }
 // SHA2-512 is slower than sha256 in js because u64 operations are slow.
-// SHA-384 / SHA-512 round constants (FIPS 180-4 §4.2.3): the first 64 fractional bits of the cube
-// roots of the first 80 primes, as interleaved u32 halves (`K[2 * t]` high, `K[2 * t + 1]` low).
-// Derived at import instead of shipping the 160-word table: ~0.2 ms once, ~0.9 KB less gzip.
-// `test/misc/sha2-constants.js --check` compares this block against the FIPS table.
-// BEGIN derived SHA-512 constants
-const SHA512_K = /* @__PURE__ */ (() => {
-    const K = new Uint32Array(160);
-    const big = BigInt;
-    const _2n = big(2);
-    const _3n = big(3);
-    const _2_32n = big(2 ** 32);
-    for (let p = 2, i = 0; i < 160; p++) {
-        // Trial division: `d` stops at the smallest divisor > 1, which is `p` itself for primes.
-        let d = 2;
-        while (p % d)
-            d++;
-        if (d < p)
-            continue;
-        // floor(cbrt(p) * 2**64) is the integer cube root of n = p * 2**192. Integer Newton iteration:
-        // from any x > 0 one step lands at or above the root, then steps decrease strictly until the
-        // root is reached. The float estimate only saves iterations; exactness does not depend on it.
-        const n = big(p) << big(192);
-        let y = big(Math.ceil(Math.cbrt(p) * 2 ** 40)) << big(24);
-        let x;
-        do {
-            x = y;
-            y = (_2n * x + n / (x * x)) / _3n;
-        } while (y < x);
-        // The Uint32Array store wraps mod 2**32, dropping the root's integer part (bits 64 and up).
-        K[i++] = Number(x / _2_32n);
-        K[i++] = Number(x % _2_32n);
-    }
-    return K;
-})();
-// END derived SHA-512 constants
-// Reusable 16-word rolling high/low-half schedule for the RFC 6234 §6.4 64-bit `W_t` words.
-const SHA512_W_H = /* @__PURE__ */ new Uint32Array(16);
-const SHA512_W_L = /* @__PURE__ */ new Uint32Array(16);
-// Reusable chaining state (eight 64-bit words as big-endian high/low halves) for short one-shot
-// calls; wiped together with the schedule. Int32Array, not Uint32Array: JSC's compressor was ~10%
-// slower when state loads could exceed int32.
-const SHA512_S = /* @__PURE__ */ new Int32Array(16);
-// Reentrant one-shot calls get private scratch, like SHA-256's lease.
-let sha512OneShotBusy = false;
-/**
- * Shared SHA-384 / SHA-512 / SHA-512/t compression (RFC 6234 §6.4) over split u32 halves:
- * `S += compress(S, W)`. `Wh`/`Wl` hold the 16 message words and are overwritten as a rolling
- * schedule. Every SHA-512-family caller (class and one-shot) uses this single copy.
- *
- * Shape notes, measured on V8/JSC: spelling the split rotates inline lets disjoint-bit halves be
- * XORed rather than ORed (fewer instructions where shifts fuse into XOR); `T1` sums its
- * state-independent `H + K + W` terms first so only `Ch` and `Sigma1` remain on the dependency
- * chain; and `T1`'s carry is deferred by feeding its exact low-half sum (< 5 * 2**32) into the
- * `E` and `A` sums (< 7 * 2**32, still exact in a double).
- */
-function sha512Compress(S, Wh, Wl) {
-    let Ah = S[0] | 0;
-    let Al = S[1] | 0;
-    let Bh = S[2] | 0;
-    let Bl = S[3] | 0;
-    let Ch = S[4] | 0;
-    let Cl = S[5] | 0;
-    let Dh = S[6] | 0;
-    let Dl = S[7] | 0;
-    let Eh = S[8] | 0;
-    let El = S[9] | 0;
-    let Fh = S[10] | 0;
-    let Fl = S[11] | 0;
-    let Gh = S[12] | 0;
-    let Gl = S[13] | 0;
-    let Hh = S[14] | 0;
-    let Hl = S[15] | 0;
-    for (let i = 0; i < 80; i++) {
-        const j = i & 15;
-        if (i >= 16) {
-            // W[j] += sigma0(W[j + 1]) + W[j + 9] + sigma1(W[j + 14]), indices mod 16.
-            const xh = Wh[(j + 1) & 15];
-            const xl = Wl[(j + 1) & 15];
-            const yh = Wh[(j + 14) & 15];
-            const yl = Wl[(j + 14) & 15];
-            // sigma0 = rotr 1 ^ rotr 8 ^ shr 7
-            const s0h = (xh >>> 1) ^ (xl << 31) ^ (xh >>> 8) ^ (xl << 24) ^ (xh >>> 7);
-            const s0l = (xh << 31) ^ (xl >>> 1) ^ (xh << 24) ^ (xl >>> 8) ^ (xh << 25) ^ (xl >>> 7);
-            // sigma1 = rotr 19 ^ rotr 61 ^ shr 6
-            const s1h = (yh >>> 19) ^ (yl << 13) ^ (yh << 3) ^ (yl >>> 29) ^ (yh >>> 6);
-            const s1l = (yh << 13) ^ (yl >>> 19) ^ (yh >>> 29) ^ (yl << 3) ^ (yh << 26) ^ (yl >>> 6);
-            const lo = Wl[(j + 9) & 15] + Wl[j] + (s0l >>> 0) + (s1l >>> 0);
-            Wh[j] = Wh[(j + 9) & 15] + Wh[j] + s0h + s1h + ((lo / 2 ** 32) | 0);
-            Wl[j] = lo;
-        }
-        // Sigma1 = rotr 14 ^ rotr 18 ^ rotr 41
-        const S1h = (Eh >>> 14) ^ (El << 18) ^ (Eh >>> 18) ^ (El << 14) ^ (Eh << 23) ^ (El >>> 9);
-        const S1l = (Eh << 18) ^ (El >>> 14) ^ (Eh << 14) ^ (El >>> 18) ^ (Eh >>> 9) ^ (El << 23);
-        // T1 = H + K + W + Ch(E, F, G) + Sigma1(E); t1l is the untruncated low-half sum.
-        const t1l = (Hl >>> 0) + SHA512_K[2 * i + 1] + Wl[j] + ((Gl ^ (El & (Fl ^ Gl))) >>> 0) + (S1l >>> 0);
-        const T1h = Hh + SHA512_K[2 * i] + Wh[j] + (Gh ^ (Eh & (Fh ^ Gh))) + S1h;
-        // Sigma0 = rotr 28 ^ rotr 34 ^ rotr 39
-        const S0h = (Ah >>> 28) ^ (Al << 4) ^ (Ah << 30) ^ (Al >>> 2) ^ (Ah << 25) ^ (Al >>> 7);
-        const S0l = (Ah << 4) ^ (Al >>> 28) ^ (Ah >>> 2) ^ (Al << 30) ^ (Ah >>> 7) ^ (Al << 25);
-        const MAJh = (Ah & Bh) ^ (Ch & (Ah ^ Bh));
-        const MAJl = (Al & Bl) ^ (Cl & (Al ^ Bl));
-        Hh = Gh;
-        Hl = Gl;
-        Gh = Fh;
-        Gl = Fl;
-        Fh = Eh;
-        Fl = El;
-        // E = D + T1
-        const el = (Dl >>> 0) + t1l;
-        Eh = (Dh + T1h + ((el / 2 ** 32) | 0)) | 0;
-        El = el | 0;
-        Dh = Ch;
-        Dl = Cl;
-        Ch = Bh;
-        Cl = Bl;
-        Bh = Ah;
-        Bl = Al;
-        // A = T1 + Sigma0(A) + Maj(A, B, C)
-        const al = t1l + (S0l >>> 0) + (MAJl >>> 0);
-        Ah = (T1h + S0h + MAJh + ((al / 2 ** 32) | 0)) | 0;
-        Al = al | 0;
-    }
-    // Add the compressed chunk to the current hash value.
-    let l = (S[1] >>> 0) + (Al >>> 0);
-    S[0] += Ah + ((l / 2 ** 32) | 0);
-    S[1] = l;
-    l = (S[3] >>> 0) + (Bl >>> 0);
-    S[2] += Bh + ((l / 2 ** 32) | 0);
-    S[3] = l;
-    l = (S[5] >>> 0) + (Cl >>> 0);
-    S[4] += Ch + ((l / 2 ** 32) | 0);
-    S[5] = l;
-    l = (S[7] >>> 0) + (Dl >>> 0);
-    S[6] += Dh + ((l / 2 ** 32) | 0);
-    S[7] = l;
-    l = (S[9] >>> 0) + (El >>> 0);
-    S[8] += Eh + ((l / 2 ** 32) | 0);
-    S[9] = l;
-    l = (S[11] >>> 0) + (Fl >>> 0);
-    S[10] += Fh + ((l / 2 ** 32) | 0);
-    S[11] = l;
-    l = (S[13] >>> 0) + (Gl >>> 0);
-    S[12] += Gh + ((l / 2 ** 32) | 0);
-    S[13] = l;
-    l = (S[15] >>> 0) + (Hl >>> 0);
-    S[14] += Hh + ((l / 2 ** 32) | 0);
-    S[15] = l;
-}
-// Big-endian word at byte `pos` of the padded message: input bytes, then 0x80, then zeros. The
-// length field is written by the caller. Branches depend only on the public length.
-function sha512PaddedWord(input, len, pos) {
-    if (pos + 4 <= len)
-        return (input[pos] << 24) | (input[pos + 1] << 16) | (input[pos + 2] << 8) | input[pos + 3];
-    let word = 0;
-    for (let k = 0; k < 4 && pos + k <= len; k++)
-        word |= (pos + k < len ? input[pos + k] : 0x80) << (24 - 8 * k);
-    return word;
-}
-// Short one-shot SHA-384 / SHA-512 / SHA-512/t over one or two padded blocks (<= 239 bytes). This
-// reuses the shared compressor, so it adds only padding/serialization code. The caller owns and
-// wipes the scratch arrays.
-function sha512OneShotCore(input, len, IV, outputLen, S, Wh, Wl) {
-    // The exported IV tables are mutable for backwards compatibility; mirror the stateful
-    // constructors by reading their current values for every call.
-    // Native conversion: a JIT-compiled Uint32Array -> Int32Array copy takes repeated int32-overflow
-    // OSR exits on JSC (IV words have bit 31 set) and can leave this function stuck in Baseline.
-    S.set(IV);
-    const end = len < 112 ? 128 : 256;
-    for (let block = 0; block < end; block += 128) {
-        for (let i = 0; i < 16; i++) {
-            Wh[i] = sha512PaddedWord(input, len, block + i * 8);
-            Wl[i] = sha512PaddedWord(input, len, block + i * 8 + 4);
-        }
-        // 128-bit bit length: everything but the low word is zero for len <= 239.
-        if (block + 128 === end)
-            Wl[15] = len * 8;
-        sha512Compress(S, Wh, Wl);
-    }
-    const out = new Uint8Array(outputLen);
-    for (let pos = 0; pos < outputLen; pos += 4)
-        setBig32(out, pos, S[pos >>> 2]);
-    return out;
-}
-function sha512HashOneShot(input, len, IV, outputLen) {
-    const shared = !sha512OneShotBusy;
-    const S = shared ? SHA512_S : new Int32Array(16);
-    const Wh = shared ? SHA512_W_H : new Uint32Array(16);
-    const Wl = shared ? SHA512_W_L : new Uint32Array(16);
-    if (shared)
-        sha512OneShotBusy = true;
-    try {
-        return sha512OneShotCore(input, len, IV, outputLen, S, Wh, Wl);
-    }
-    finally {
-        (0,utils/* clean */.uH)(S, Wh, Wl);
-        if (shared)
-            sha512OneShotBusy = false;
-    }
-}
-function sha512Wrap(stateful, IV) {
-    const outputLen = stateful.outputLen;
-    return (0,utils/* _wrapShortHash */.ys)(stateful, 239, (input, len) => sha512HashOneShot(input, len, IV, outputLen));
-}
+// SHA-384 / SHA-512 round constants from RFC 6234 §5.2:
+// 80 full 64-bit words split into high/low halves.
+// prettier-ignore
+const K512 = /* @__PURE__ */ (() => split([
+    '0x428a2f98d728ae22', '0x7137449123ef65cd', '0xb5c0fbcfec4d3b2f', '0xe9b5dba58189dbbc',
+    '0x3956c25bf348b538', '0x59f111f1b605d019', '0x923f82a4af194f9b', '0xab1c5ed5da6d8118',
+    '0xd807aa98a3030242', '0x12835b0145706fbe', '0x243185be4ee4b28c', '0x550c7dc3d5ffb4e2',
+    '0x72be5d74f27b896f', '0x80deb1fe3b1696b1', '0x9bdc06a725c71235', '0xc19bf174cf692694',
+    '0xe49b69c19ef14ad2', '0xefbe4786384f25e3', '0x0fc19dc68b8cd5b5', '0x240ca1cc77ac9c65',
+    '0x2de92c6f592b0275', '0x4a7484aa6ea6e483', '0x5cb0a9dcbd41fbd4', '0x76f988da831153b5',
+    '0x983e5152ee66dfab', '0xa831c66d2db43210', '0xb00327c898fb213f', '0xbf597fc7beef0ee4',
+    '0xc6e00bf33da88fc2', '0xd5a79147930aa725', '0x06ca6351e003826f', '0x142929670a0e6e70',
+    '0x27b70a8546d22ffc', '0x2e1b21385c26c926', '0x4d2c6dfc5ac42aed', '0x53380d139d95b3df',
+    '0x650a73548baf63de', '0x766a0abb3c77b2a8', '0x81c2c92e47edaee6', '0x92722c851482353b',
+    '0xa2bfe8a14cf10364', '0xa81a664bbc423001', '0xc24b8b70d0f89791', '0xc76c51a30654be30',
+    '0xd192e819d6ef5218', '0xd69906245565a910', '0xf40e35855771202a', '0x106aa07032bbd1b8',
+    '0x19a4c116b8d2d0c8', '0x1e376c085141ab53', '0x2748774cdf8eeb99', '0x34b0bcb5e19b48a8',
+    '0x391c0cb3c5c95a63', '0x4ed8aa4ae3418acb', '0x5b9cca4f7763e373', '0x682e6ff3d6b2b8a3',
+    '0x748f82ee5defb2fc', '0x78a5636f43172f60', '0x84c87814a1f0ab72', '0x8cc702081a6439ec',
+    '0x90befffa23631e28', '0xa4506cebde82bde9', '0xbef9a3f7b2c67915', '0xc67178f2e372532b',
+    '0xca273eceea26619c', '0xd186b8c721c0c207', '0xeada7dd6cde0eb1e', '0xf57d4f7fee6ed178',
+    '0x06f067aa72176fba', '0x0a637dc5a2c898a6', '0x113f9804bef90dae', '0x1b710b35131c471b',
+    '0x28db77f523047d84', '0x32caab7b40c72493', '0x3c9ebe0a15c9bebc', '0x431d67c49c100d4c',
+    '0x4cc5d4becb3e42b6', '0x597f299cfc657e2a', '0x5fcb6fab3ad6faec', '0x6c44198c4a475817'
+].map(n => BigInt(n))))();
+const SHA512_Kh = /* @__PURE__ */ (() => K512[0])();
+const SHA512_Kl = /* @__PURE__ */ (() => K512[1])();
+// Reusable high-half schedule buffer for the RFC 6234 §6.4 64-bit `W_t` words.
+const SHA512_W_H = /* @__PURE__ */ new Uint32Array(80);
+// Reusable low-half schedule buffer for the RFC 6234 §6.4 64-bit `W_t` words.
+const SHA512_W_L = /* @__PURE__ */ new Uint32Array(80);
 /** Internal SHA-384 / SHA-512 compression engine from RFC 6234 §6.4. */
 class SHA2_64B extends HashMD {
-    // Chaining value as sixteen high/low u32 halves: Ah, Al, Bh, Bl, ..., Hh, Hl. The shared
-    // compressor updates it in place, so `process()` copies no state in or out. Int32Array matches
-    // the compressor's other callers (one element type at every call site).
-    S;
+    // We cannot use array here since array allows indexing by variable
+    // which means optimizer/compiler cannot use registers.
+    // h -- high 32 bits, l -- low 32 bits
+    // Numeric initializers matter: starting the fields as `undefined` changes
+    // V8's field representation and slows hashing down (measured on sha256).
+    Ah = 0;
+    Al = 0;
+    Bh = 0;
+    Bl = 0;
+    Ch = 0;
+    Cl = 0;
+    Dh = 0;
+    Dl = 0;
+    Eh = 0;
+    El = 0;
+    Fh = 0;
+    Fl = 0;
+    Gh = 0;
+    Gl = 0;
+    Hh = 0;
+    Hl = 0;
     constructor(outputLen, IV) {
         super(128, outputLen, 16, false);
-        this.S = new Int32Array(IV);
+        this.Ah = IV[0] | 0;
+        this.Al = IV[1] | 0;
+        this.Bh = IV[2] | 0;
+        this.Bl = IV[3] | 0;
+        this.Ch = IV[4] | 0;
+        this.Cl = IV[5] | 0;
+        this.Dh = IV[6] | 0;
+        this.Dl = IV[7] | 0;
+        this.Eh = IV[8] | 0;
+        this.El = IV[9] | 0;
+        this.Fh = IV[10] | 0;
+        this.Fl = IV[11] | 0;
+        this.Gh = IV[12] | 0;
+        this.Gl = IV[13] | 0;
+        this.Hh = IV[14] | 0;
+        this.Hl = IV[15] | 0;
     }
+    // prettier-ignore
     get() {
-        // Live view, not a copy: `digestInto()` only reads `outputLen / 4` words from it, and a copy
-        // would leave an unwipeable duplicate of the state behind.
-        return this.S;
+        const { Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl } = this;
+        return [Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl];
+    }
+    // prettier-ignore
+    set(Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl) {
+        this.Ah = Ah | 0;
+        this.Al = Al | 0;
+        this.Bh = Bh | 0;
+        this.Bl = Bl | 0;
+        this.Ch = Ch | 0;
+        this.Cl = Cl | 0;
+        this.Dh = Dh | 0;
+        this.Dl = Dl | 0;
+        this.Eh = Eh | 0;
+        this.El = El | 0;
+        this.Fh = Fh | 0;
+        this.Fl = Fl | 0;
+        this.Gh = Gh | 0;
+        this.Gl = Gl | 0;
+        this.Hh = Hh | 0;
+        this.Hl = Hl | 0;
     }
     _cloneInto(to) {
-        (to ||= new this.constructor()).S.set(this.S);
+        (to ||= new this.constructor()).set(...this.get());
         return this._cloneIntoMeta(to);
     }
     process(view, offset) {
-        for (let i = 0; i < 16; i++, offset += 8) {
+        // Extend the first 16 words into the remaining 64 words w[16..79] of the message schedule array
+        for (let i = 0; i < 16; i++, offset += 4) {
             SHA512_W_H[i] = view.getUint32(offset);
-            SHA512_W_L[i] = view.getUint32(offset + 4);
+            SHA512_W_L[i] = view.getUint32((offset += 4));
         }
-        sha512Compress(this.S, SHA512_W_H, SHA512_W_L);
+        for (let i = 16; i < 80; i++) {
+            // s0 := (w[i-15] rightrotate 1) xor (w[i-15] rightrotate 8) xor (w[i-15] rightshift 7)
+            const W15h = SHA512_W_H[i - 15] | 0;
+            const W15l = SHA512_W_L[i - 15] | 0;
+            const s0h = rotrSH(W15h, W15l, 1) ^ rotrSH(W15h, W15l, 8) ^ shrSH(W15h, W15l, 7);
+            const s0l = rotrSL(W15h, W15l, 1) ^ rotrSL(W15h, W15l, 8) ^ shrSL(W15h, W15l, 7);
+            // s1 := (w[i-2] rightrotate 19) xor (w[i-2] rightrotate 61) xor (w[i-2] rightshift 6)
+            const W2h = SHA512_W_H[i - 2] | 0;
+            const W2l = SHA512_W_L[i - 2] | 0;
+            const s1h = rotrSH(W2h, W2l, 19) ^ rotrBH(W2h, W2l, 61) ^ shrSH(W2h, W2l, 6);
+            const s1l = rotrSL(W2h, W2l, 19) ^ rotrBL(W2h, W2l, 61) ^ shrSL(W2h, W2l, 6);
+            // SHA512_W[i] = s0 + s1 + SHA512_W[i - 7] + SHA512_W[i - 16];
+            const SUMl = add4L(s0l, s1l, SHA512_W_L[i - 7], SHA512_W_L[i - 16]);
+            const SUMh = add4H(SUMl, s0h, s1h, SHA512_W_H[i - 7], SHA512_W_H[i - 16]);
+            SHA512_W_H[i] = SUMh | 0;
+            SHA512_W_L[i] = SUMl | 0;
+        }
+        let { Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl } = this;
+        // Compression function main loop, 80 rounds
+        for (let i = 0; i < 80; i++) {
+            // S1 := (e rightrotate 14) xor (e rightrotate 18) xor (e rightrotate 41)
+            const sigma1h = rotrSH(Eh, El, 14) ^ rotrSH(Eh, El, 18) ^ rotrBH(Eh, El, 41);
+            const sigma1l = rotrSL(Eh, El, 14) ^ rotrSL(Eh, El, 18) ^ rotrBL(Eh, El, 41);
+            //const T1 = (H + sigma1 + Chi(E, F, G) + SHA256_K[i] + SHA256_W[i]) | 0;
+            const CHIh = (Eh & Fh) ^ (~Eh & Gh);
+            const CHIl = (El & Fl) ^ (~El & Gl);
+            // T1 = H + sigma1 + Chi(E, F, G) + SHA512_K[i] + SHA512_W[i]
+            // prettier-ignore
+            const T1ll = add5L(Hl, sigma1l, CHIl, SHA512_Kl[i], SHA512_W_L[i]);
+            const T1h = add5H(T1ll, Hh, sigma1h, CHIh, SHA512_Kh[i], SHA512_W_H[i]);
+            const T1l = T1ll | 0;
+            // S0 := (a rightrotate 28) xor (a rightrotate 34) xor (a rightrotate 39)
+            const sigma0h = rotrSH(Ah, Al, 28) ^ rotrBH(Ah, Al, 34) ^ rotrBH(Ah, Al, 39);
+            const sigma0l = rotrSL(Ah, Al, 28) ^ rotrBL(Ah, Al, 34) ^ rotrBL(Ah, Al, 39);
+            const MAJh = (Ah & Bh) ^ (Ah & Ch) ^ (Bh & Ch);
+            const MAJl = (Al & Bl) ^ (Al & Cl) ^ (Bl & Cl);
+            Hh = Gh | 0;
+            Hl = Gl | 0;
+            Gh = Fh | 0;
+            Gl = Fl | 0;
+            Fh = Eh | 0;
+            Fl = El | 0;
+            ({ h: Eh, l: El } = add(Dh | 0, Dl | 0, T1h | 0, T1l | 0));
+            Dh = Ch | 0;
+            Dl = Cl | 0;
+            Ch = Bh | 0;
+            Cl = Bl | 0;
+            Bh = Ah | 0;
+            Bl = Al | 0;
+            const All = add3L(T1l, sigma0l, MAJl);
+            Ah = add3H(All, T1h, sigma0h, MAJh);
+            Al = All | 0;
+        }
+        // Add the compressed chunk to the current hash value
+        ({ h: Ah, l: Al } = add(this.Ah | 0, this.Al | 0, Ah | 0, Al | 0));
+        ({ h: Bh, l: Bl } = add(this.Bh | 0, this.Bl | 0, Bh | 0, Bl | 0));
+        ({ h: Ch, l: Cl } = add(this.Ch | 0, this.Cl | 0, Ch | 0, Cl | 0));
+        ({ h: Dh, l: Dl } = add(this.Dh | 0, this.Dl | 0, Dh | 0, Dl | 0));
+        ({ h: Eh, l: El } = add(this.Eh | 0, this.El | 0, Eh | 0, El | 0));
+        ({ h: Fh, l: Fl } = add(this.Fh | 0, this.Fl | 0, Fh | 0, Fl | 0));
+        ({ h: Gh, l: Gl } = add(this.Gh | 0, this.Gl | 0, Gh | 0, Gl | 0));
+        ({ h: Hh, l: Hl } = add(this.Hh | 0, this.Hl | 0, Hh | 0, Hl | 0));
+        this.set(Ah, Al, Bh, Bl, Ch, Cl, Dh, Dl, Eh, El, Fh, Fl, Gh, Gl, Hh, Hl);
     }
     roundClean() {
         (0,utils/* clean */.uH)(SHA512_W_H, SHA512_W_L);
@@ -56392,7 +56031,8 @@ class SHA2_64B extends HashMD {
         // HashMD callers route post-destroy usability through `destroyed`; zeroizing alone still leaves
         // update()/digest() callable on reused instances.
         this.destroyed = true;
-        (0,utils/* clean */.uH)(this.buffer, this.S);
+        (0,utils/* clean */.uH)(this.buffer);
+        this.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     }
 }
 /** Internal SHA-512 hash class grounded in RFC 6234 §6.3 and §6.4. */
@@ -56404,7 +56044,7 @@ class _SHA512 extends SHA2_64B {
 /** Internal SHA-384 hash class grounded in RFC 6234 §6.3 and §6.4. */
 class _SHA384 extends SHA2_64B {
     constructor() {
-        super(48, _md_SHA384_IV);
+        super(48, SHA384_IV);
     }
 }
 /**
@@ -56457,8 +56097,8 @@ class _SHA512_256 extends SHA2_64B {
  * sha256(new Uint8Array([97, 98, 99]));
  * ```
  */
-const sha256 = /* @__PURE__ */ sha256Wrap(
-/* @__PURE__ */ (0,utils/* _createHasher */.J0)(() => new _SHA256(), /* @__PURE__ */ (0,utils/* oidNist */.nx)(0x01)), SHA256_IV);
+const sha256 = /* @__PURE__ */ (0,utils/* createHasher */.qj)(() => new _SHA256(), 
+/* @__PURE__ */ (0,utils/* oidNist */.nx)(0x01));
 /**
  * SHA2-224 hash function from RFC 4634.
  * @param msg - message bytes to hash
@@ -56470,8 +56110,8 @@ const sha256 = /* @__PURE__ */ sha256Wrap(
  * sha224(new Uint8Array([97, 98, 99]));
  * ```
  */
-const sha224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (sha256Wrap(
-/* @__PURE__ */ _createHasher(() => new _SHA224(), /* @__PURE__ */ oidNist(0x04)), SHA224_IV)));
+const sha224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA224(), 
+/* @__PURE__ */ oidNist(0x04))));
 /**
  * SHA2-512 hash function from RFC 4634.
  * @param msg - message bytes to hash
@@ -56483,8 +56123,8 @@ const sha224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (s
  * sha512(new Uint8Array([97, 98, 99]));
  * ```
  */
-const sha512 = /* @__PURE__ */ sha512Wrap(
-/* @__PURE__ */ (0,utils/* _createHasher */.J0)(() => new _SHA512(), /* @__PURE__ */ (0,utils/* oidNist */.nx)(0x03)), SHA512_IV);
+const sha512 = /* @__PURE__ */ (0,utils/* createHasher */.qj)(() => new _SHA512(), 
+/* @__PURE__ */ (0,utils/* oidNist */.nx)(0x03));
 /**
  * SHA2-384 hash function from RFC 4634.
  * @param msg - message bytes to hash
@@ -56496,8 +56136,8 @@ const sha512 = /* @__PURE__ */ sha512Wrap(
  * sha384(new Uint8Array([97, 98, 99]));
  * ```
  */
-const sha384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (sha512Wrap(
-/* @__PURE__ */ _createHasher(() => new _SHA384(), /* @__PURE__ */ oidNist(0x02)), SHA384_IV)));
+const sha384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA384(), 
+/* @__PURE__ */ oidNist(0x02))));
 /**
  * SHA2-512/256 "truncated" hash function, with improved resistance to length extension attacks.
  * See the paper on {@link https://eprint.iacr.org/2010/548.pdf | truncated SHA512}.
@@ -56510,8 +56150,8 @@ const sha384 = /* @__PURE__ */ (/* unused pure expression or super */ null && (s
  * sha512_256(new Uint8Array([97, 98, 99]));
  * ```
  */
-const sha512_256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (sha512Wrap(
-/* @__PURE__ */ _createHasher(() => new _SHA512_256(), /* @__PURE__ */ oidNist(0x06)), T256_IV)));
+const sha512_256 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA512_256(), 
+/* @__PURE__ */ oidNist(0x06))));
 /**
  * SHA2-512/224 "truncated" hash function, with improved resistance to length extension attacks.
  * See the paper on {@link https://eprint.iacr.org/2010/548.pdf | truncated SHA512}.
@@ -56524,8 +56164,8 @@ const sha512_256 = /* @__PURE__ */ (/* unused pure expression or super */ null &
  * sha512_224(new Uint8Array([97, 98, 99]));
  * ```
  */
-const sha512_224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (sha512Wrap(
-/* @__PURE__ */ _createHasher(() => new _SHA512_224(), /* @__PURE__ */ oidNist(0x05)), T224_IV)));
+const sha512_224 = /* @__PURE__ */ (/* unused pure expression or super */ null && (createHasher(() => new _SHA512_224(), 
+/* @__PURE__ */ oidNist(0x05))));
 
 
 /***/ }),
@@ -56540,22 +56180,18 @@ const sha512_224 = /* @__PURE__ */ (/* unused pure expression or super */ null &
 /* harmony export */   Fe: () => (/* binding */ anumber),
 /* harmony export */   Ht: () => (/* binding */ aoutput),
 /* harmony export */   Id: () => (/* binding */ concatBytes),
-/* harmony export */   J0: () => (/* binding */ _createHasher),
 /* harmony export */   My: () => (/* binding */ bytesToHex),
 /* harmony export */   O8: () => (/* binding */ createView),
-/* harmony export */   Pc: () => (/* binding */ _digestOutput),
-/* harmony export */   RF: () => (/* binding */ _hashOnce),
+/* harmony export */   Ow: () => (/* binding */ rotr),
 /* harmony export */   aT: () => (/* binding */ hexToBytes),
 /* harmony export */   aY: () => (/* binding */ isBytes),
-/* harmony export */   e8: () => (/* binding */ abool),
-/* harmony export */   hD: () => (/* binding */ _checkOutputLength),
 /* harmony export */   nx: () => (/* binding */ oidNist),
 /* harmony export */   po: () => (/* binding */ randomBytes),
+/* harmony export */   qj: () => (/* binding */ createHasher),
 /* harmony export */   sd: () => (/* binding */ ahash),
-/* harmony export */   uH: () => (/* binding */ clean),
-/* harmony export */   ys: () => (/* binding */ _wrapShortHash)
+/* harmony export */   uH: () => (/* binding */ clean)
 /* harmony export */ });
-/* unused harmony exports copyBytes, u8, u32, _i32, rotr, rotl, isLE, byteSwap, swap8IfBE, byteSwap32, swap32IfBE, nextTick, asyncLoop, kdfInputToBytes, validateObject, checkOpts, _createXOFHasher, createHasher */
+/* unused harmony exports abool, copyBytes, u8, u32, rotl, isLE, byteSwap, swap8IfBE, byteSwap32, swap32IfBE, nextTick, asyncLoop, kdfInputToBytes, validateObject, checkOpts */
 /**
  * Checks if something is Uint8Array. Be careful: nodejs Buffer will return true.
  * @param a - value to test
@@ -56580,7 +56216,6 @@ function isBytes(a) {
 // Shared error-message prefix builder. Only called on throw paths, so assert
 // success paths never pay for the string concatenation.
 const atitle = (title) => (title ? `"${title}" ` : '');
-const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 /**
  * Asserts something is a non-negative integer.
  * @param n - number to validate
@@ -56600,26 +56235,6 @@ function anumber(n, title = '') {
     if (!Number.isSafeInteger(n) || n < 0)
         throw new RangeError(atitle(title) + 'expected integer >= 0, got ' + n);
     return n;
-}
-/**
- * Validates an output length for APIs that allocate their own output.
- * @param length - Requested number of bytes.
- * @param title - Argument name used in errors.
- * @returns The validated length.
- * @throws If the length is not a number. {@link TypeError}
- * @throws If the length is invalid or reaches 512 MiB. {@link RangeError}
- * @example
- * ```ts
- * import { _checkOutputLength } from '@noble/hashes/utils.js';
- * const out = new Uint8Array(_checkOutputLength(32));
- * ```
- * @internal
- */
-function _checkOutputLength(length, title = 'outputLen') {
-    anumber(length, title);
-    if (length >= 2 ** 29)
-        throw new RangeError(atitle(title) + 'expected fewer than 2^29 bytes');
-    return length;
 }
 /**
  * Asserts something is a boolean.
@@ -56702,8 +56317,6 @@ function copyBytes(bytes) {
 function ahash(h) {
     if (typeof h !== 'function' || typeof h.create !== 'function')
         throw new TypeError('expected hash wrapped by utils.createHasher');
-    if (Object.prototype.hasOwnProperty.call(h, 'tupleMode') && h.tupleMode)
-        throw new TypeError('expected a byte-stream hash');
     anumber(h.outputLen);
     anumber(h.blockLen);
     // HMAC and KDF callers treat these as real byte lengths; allowing zero lets fake wrappers pass
@@ -56711,33 +56324,24 @@ function ahash(h) {
     if (h.outputLen < 1 || h.blockLen < 1)
         throw new Error('hash blockLen / outputLen must be >= 1');
 }
-// Brand check via the built-in tag: plain, null-prototype, class-instance, cross-realm and Proxy
-// objects all report "[object Object]"; exotic built-ins (Date, Map, RegExp, Error, Promise, boxed
-// primitives, ArrayBuffer, typed arrays, arguments...) report their own tag and are rejected
-// instead of being silently treated as an empty options object.
 const aobject = (value, label) => {
-    if (value === null ||
-        typeof value !== 'object' ||
-        Array.isArray(value) ||
-        Object.prototype.toString.call(value) !== '[object Object]')
-        throw new TypeError(atitle(label === 'object' ? '' : label) + 'expected object, got type=' + typeof value);
+    if (value === null || typeof value !== 'object' || Array.isArray(value))
+        throw new TypeError((label === 'object' ? '' : `"${label}" `) + 'expected object, got type=' + typeof value);
 };
 const aopts = (value, label) => {
     aobject(value, label);
-    // Prototype does not matter (class instances, null-prototype and cross-realm objects are
-    // fine); known keys are checked one by one in checkOpts() instead.
-    if (ArrayBuffer.isView(value))
-        throw new TypeError(`"${label}" expected object, got ArrayBuffer view`);
+    const proto = Object.getPrototypeOf(value);
+    if (proto !== Object.prototype && proto !== null)
+        throw new TypeError(`"${label}" expected plain object`);
     // Object.assign() treats an own "__proto__" source key as a write to the target's legacy
     // prototype setter. Reject it before merging so inherited option values cannot be injected.
-    if (hasOwn(value, '__proto__'))
+    if (Object.hasOwn(value, '__proto__'))
         throw new TypeError(`"${label}.__proto__" is not allowed`);
 };
 /**
  * Asserts a hash instance has not been destroyed or finished.
  * @param instance - hash instance to validate
  * @param checkFinished - whether to reject finalized instances
- * @throws If `checkFinished` is not a boolean. {@link TypeError}
  * @throws If the hash instance has already been destroyed or finalized. {@link Error}
  * @example
  * Validate that a hash instance is still usable.
@@ -56751,9 +56355,6 @@ const aopts = (value, label) => {
 function aexists(instance, checkFinished = true) {
     // Runs on every update()/digestInto(); the flags are library-owned booleans, so only their
     // truthiness is checked - re-validating their type per call was pure hot-path overhead.
-    // `checkFinished` is caller-provided, so it must still be a real boolean.
-    if (checkFinished !== true && checkFinished !== false)
-        throw new TypeError('"checkFinished" expected boolean, got type=' + typeof checkFinished);
     if (instance.destroyed)
         throw new Error('hash was destroyed');
     if (checkFinished && instance.finished)
@@ -56811,15 +56412,6 @@ function u8(arr) {
  */
 function u32(arr) {
     return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
-}
-/**
- * Signed word view for SHA-3 and scrypt. Keep byte lengths full-width for large inputs.
- * @param arr - source view with a four-byte-aligned offset
- * @returns Signed view over the complete words in the source.
- * @internal
- */
-function _i32(arr) {
-    return new Int32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
 }
 /**
  * Zeroizes typed arrays in place. Warning: JS provides no guarantees.
@@ -56961,19 +56553,12 @@ function bytesToHex(bytes) {
     // @ts-ignore
     if (hasHexBuiltin)
         return bytes.toHex();
-    // `hex += hexes[byte]` per byte would keep millions of tiny string pieces alive for large
-    // inputs. Joining 4096 bytes at a time adds one flat string per batch instead.
-    // for-of (not an index loop) throws TypeError on detached buffers instead of returning ''.
-    const batch = [];
+    // pre-caching improves the speed 6x
     let hex = '';
-    for (const byte of bytes) {
-        batch.push(hexes[byte]);
-        if (batch.length === 4096) {
-            hex += batch.join('');
-            batch.length = 0;
-        }
+    for (let i = 0; i < bytes.length; i++) {
+        hex += hexes[bytes[i]];
     }
-    return hex + batch.join('');
+    return hex;
 }
 // Strict ASCII nibble parser: non-ASCII hex lookalikes are rejected as undefined.
 // ASCII codes: '0'..'9' = 48..57, 'A'..'F' = 65..70, 'a'..'f' = 97..102.
@@ -57177,7 +56762,8 @@ const validateObject = (object, fields = {}, optFields = {}, title = 'object') =
         const val = object[fieldName];
         // Runtime objects such as Field instances intentionally satisfy required method slots
         // via their shared prototype.
-        if (!hasOwn(object, fieldName) && (isOpt ? val !== undefined : expectedType !== 'function')) {
+        if (!Object.hasOwn(object, fieldName) &&
+            (isOpt ? val !== undefined : expectedType !== 'function')) {
             throw new TypeError(`${label} is invalid: expected own property`);
         }
         if (isOpt && val === undefined)
@@ -57195,9 +56781,6 @@ const validateObject = (object, fields = {}, optFields = {}, title = 'object') =
  * @param defaults - base option object
  * @param opts - user overrides
  * @param title - label included in thrown override errors
- * @param keys - extra option keys the caller reads (besides `defaults` keys). Each must be an own
- *   property of `opts` if present; values inherited from `Object.prototype` are ignored and other
- *   inherited values throw.
  * @returns Fresh merged option object with a null prototype.
  * @throws On wrong argument types. {@link TypeError}
  * @example
@@ -57206,186 +56789,14 @@ const validateObject = (object, fields = {}, optFields = {}, title = 'object') =
  * checkOpts({ dkLen: 32 }, { asyncTick: 10 });
  * ```
  */
-function checkOpts(defaults, opts, title = 'opts', keys = []) {
+function checkOpts(defaults, opts, title = 'opts') {
     aopts(defaults, 'defaults');
     if (opts !== undefined)
         aopts(opts, title);
     // Callers read optional fields directly, so omitted values must not fall through to ambient
     // Object.prototype pollution (for example a forged `dkLen` changing SHAKE's default output).
     const merged = Object.assign(Object.create(null), defaults, opts);
-    if (opts === undefined)
-        return merged;
-    // Fast path: a plain / null-prototype object can only inherit from Object.prototype, whose
-    // values Object.assign() already skipped (pollution ignored). Only own non-enumerable keys remain.
-    const proto = Object.getPrototypeOf(opts);
-    if ((proto === Object.prototype || proto === null) &&
-        Object.getOwnPropertyNames(opts).length === Object.keys(opts).length)
-        return merged;
-    for (const k of keys.concat(Object.keys(defaults))) {
-        // Object.assign() only copies own enumerable keys: pick up own non-enumerable ones too.
-        if (hasOwn(opts, k)) {
-            if (!Object.prototype.propertyIsEnumerable.call(opts, k))
-                merged[k] = opts[k];
-        }
-        else if (k in opts) {
-            // Reject inherited option keys unless they come from polluted Object.prototype.
-            for (let p = proto; p !== null; p = Object.getPrototypeOf(p)) {
-                if (!hasOwn(p, k))
-                    continue;
-                if (p === Object.prototype)
-                    break; // pollution: ignore
-                throw new TypeError(`"${k}" option must be an own property`);
-            }
-        }
-    }
     return merged;
-}
-/**
- * Absorbs a message and digests it, destroying the owned instance if either step throws.
- * @param hash - Owned hash instance.
- * @param message - Message to absorb.
- * @returns Digest bytes.
- * @example
- * ```ts
- * import { sha256 } from '@noble/hashes/sha2.js';
- * import { _hashOnce } from '@noble/hashes/utils.js';
- * const digest = _hashOnce(sha256.create(), Uint8Array.of(1));
- * ```
- * @internal
- */
-function _hashOnce(hash, message) {
-    try {
-        // Fail on an unusable output length (e.g. a huge XOF dkLen) before absorbing a possibly
-        // large message, instead of hashing it all and only then rejecting the allocation.
-        _checkOutputLength(hash.outputLen);
-        return hash.update(message).digest();
-    }
-    catch (error) {
-        hash.destroy();
-        throw error;
-    }
-}
-/**
- * Allocates and fills an owned digest buffer, wiping it and the hash on failure.
- * @param hash - Hash instance to finalize.
- * @returns Digest bytes.
- * @throws If the digest size has the wrong type. {@link TypeError}
- * @throws If the digest size is out of range. {@link RangeError}
- * @example
- * ```ts
- * import { shake128 } from '@noble/hashes/sha3.js';
- * import { _digestOutput } from '@noble/hashes/utils.js';
- * const digest = _digestOutput(shake128.create().update(Uint8Array.of(1)));
- * ```
- * @internal
- */
-function _digestOutput(hash) {
-    let out;
-    try {
-        out = new Uint8Array(_checkOutputLength(hash.outputLen));
-        hash.digestInto(out);
-        return out;
-    }
-    catch (error) {
-        if (out)
-            clean(out);
-        hash.destroy();
-        throw error;
-    }
-}
-/**
- * Wraps a stateful hash with a bounded direct path for ordinary byte arrays.
- * Algorithm-specific padding, scratch leasing, reentry, and cleanup remain inside `direct`.
- * @param stateful - Existing createHasher-compatible fallback.
- * @param maxLen - Largest input length accepted by the direct path, inclusive.
- * @param direct - Closed short-input implementation.
- * @param onlyDefaultOpts - Whether any supplied options object must use the stateful path.
- * @returns Frozen callable hash with the stateful wrapper's public metadata.
- * @example
- * Wrap a one-block implementation whose padding accepts at most 55 input bytes.
- * ```ts
- * const hash = _wrapShortHash(stateful, 55, direct);
- * ```
- */
-function _wrapShortHash(stateful, maxLen, direct, onlyDefaultOpts = false) {
-    const U8_PROTOTYPE = Uint8Array.prototype;
-    const GET_PROTOTYPE = Object.getPrototypeOf;
-    const IS_VIEW = ArrayBuffer.isView;
-    const HAS_OWN = Object.prototype.hasOwnProperty;
-    const GET_TAG = Object.getOwnPropertyDescriptor(GET_PROTOTYPE(U8_PROTOTYPE), Symbol.toStringTag).get;
-    const oneShot = (msg, opts) => 
-    // These intrinsic checks cannot invoke input-controlled code: Proxies fail isView before
-    // getPrototypeOf, while subclasses, Buffer, cross-realm views, and forged metadata stay on the
-    // stateful path. Passing all checks guarantees a plain Uint8Array, so abytes(msg) is skipped.
-    (onlyDefaultOpts && opts !== undefined) ||
-        !IS_VIEW(msg) ||
-        GET_PROTOTYPE(msg) !== U8_PROTOTYPE ||
-        GET_TAG.call(msg) !== 'Uint8Array' ||
-        HAS_OWN.call(msg, 'length') ||
-        HAS_OWN.call(msg, 'buffer') ||
-        HAS_OWN.call(msg, 'byteOffset') ||
-        HAS_OWN.call(msg, 'byteLength') ||
-        msg.length > maxLen
-        ? stateful(msg, opts)
-        : direct(msg, msg.length);
-    return Object.freeze(Object.assign(oneShot, stateful));
-}
-function _initHasher(hashC, hashCons, info) {
-    const tmp = hashCons(undefined);
-    hashC.outputLen = tmp.outputLen;
-    hashC.blockLen = tmp.blockLen;
-    hashC.canXOF = tmp.canXOF;
-    hashC.create = (opts) => hashCons(opts);
-    if (info)
-        Object.assign(hashC, info);
-    return Object.freeze(hashC);
-}
-/**
- * Internal factory for library-owned fixed-output hashes with static metadata and `outputLen`.
- * Avoids pulling `checkOpts` and `_checkOutputLength` into tree-shaken bundles.
- * @param hashCons - hash constructor or factory
- * @param info - library-owned metadata such as DER OID
- * @returns Frozen callable hash wrapper with `.create()`.
- * @example
- * ```ts
- * import { _createHasher } from '@noble/hashes/utils.js';
- * import { sha256 } from '@noble/hashes/sha2.js';
- * const wrapped = _createHasher(sha256.create);
- * wrapped(new Uint8Array([1]));
- * ```
- * @internal
- */
-function _createHasher(hashCons, info) {
-    const hashC = (msg, opts) => {
-        const h = hashCons(opts);
-        try {
-            return h.update(msg).digest();
-        }
-        catch (error) {
-            h.destroy();
-            throw error;
-        }
-    };
-    return _initHasher(hashC, hashCons, info);
-}
-/**
- * Internal factory for library-owned XOF / variable-output hashes. Validates `outputLen` before
- * absorbing input via `_hashOnce`, without pulling public `createHasher`'s `info` checks.
- * @param hashCons - hash constructor or factory
- * @param info - library-owned metadata such as DER OID
- * @returns Frozen callable hash wrapper with `.create()`.
- * @example
- * ```ts
- * import { _createXOFHasher } from '@noble/hashes/utils.js';
- * import { shake128 } from '@noble/hashes/sha3.js';
- * const wrapped = _createXOFHasher(shake128.create);
- * wrapped(new Uint8Array([1]));
- * ```
- * @internal
- */
-function _createXOFHasher(hashCons, info) {
-    const hashC = (msg, opts) => _hashOnce(hashCons(opts), msg);
-    return _initHasher(hashC, hashCons, info);
 }
 /**
  * Creates a callable hash function from a stateful class constructor.
@@ -57408,8 +56819,17 @@ function _createXOFHasher(hashCons, info) {
 function createHasher(hashCons, info = {}) {
     if (typeof hashCons !== 'function')
         throw new TypeError('"hashCons" expected function, got type=' + typeof hashCons);
-    info = checkOpts({}, info, 'info', ['oid']);
-    return _createXOFHasher(hashCons, info);
+    info = checkOpts({}, info, 'info');
+    const hashC = (msg, opts) => hashCons(opts)
+        .update(msg)
+        .digest();
+    const tmp = hashCons(undefined);
+    hashC.outputLen = tmp.outputLen;
+    hashC.blockLen = tmp.blockLen;
+    hashC.canXOF = tmp.canXOF;
+    hashC.create = (opts) => hashCons(opts);
+    Object.assign(hashC, info);
+    return Object.freeze(hashC);
 }
 /**
  * Cryptographically secure PRNG backed by `crypto.getRandomValues`.
@@ -64074,7 +63494,7 @@ async function sealView({ plaintext, aad, publicKey, info }) {
 }
 
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/sha2.js + 2 modules
-var sha2 = __nccwpck_require__(2727);
+var sha2 = __nccwpck_require__(5108);
 // EXTERNAL MODULE: ./node_modules/@noble/curves/abstract/modular.js
 var modular = __nccwpck_require__(6297);
 ;// CONCATENATED MODULE: ./node_modules/@noble/hashes/hmac.js
@@ -64106,40 +63526,19 @@ class _HMAC {
         this.outputLen = this.iHash.outputLen;
         const blockLen = this.blockLen;
         const pad = new Uint8Array(blockLen);
-        let hashedKey;
-        let oHash;
-        try {
-            if (key.length > blockLen) {
-                const keyHash = hash.create();
-                try {
-                    // Use owned storage so cleanup can wipe the intermediate with custom hash adapters.
-                    hashedKey = new Uint8Array((0,hashes_utils/* _checkOutputLength */.hD)(keyHash.outputLen));
-                    keyHash.update(key).digestInto(hashedKey);
-                }
-                finally {
-                    keyHash.destroy();
-                }
-            }
-            pad.set(hashedKey ?? key);
-            for (let i = 0; i < pad.length; i++)
-                pad[i] ^= 0x36;
-            this.iHash.update(pad);
-            // Absorb the first block now so clones inherit the keyed outer hash.
-            this.oHash = oHash = hash.create();
-            for (let i = 0; i < pad.length; i++)
-                pad[i] ^= 0x36 ^ 0x5c;
-            oHash.update(pad);
-        }
-        catch (error) {
-            this.iHash.destroy();
-            oHash?.destroy();
-            throw error;
-        }
-        finally {
-            (0,hashes_utils/* clean */.uH)(pad);
-            if (hashedKey)
-                (0,hashes_utils/* clean */.uH)(hashedKey);
-        }
+        // blockLen can be bigger than outputLen
+        pad.set(key.length > blockLen ? hash.create().update(key).digest() : key);
+        for (let i = 0; i < pad.length; i++)
+            pad[i] ^= 0x36;
+        this.iHash.update(pad);
+        // By doing update (processing of the first block) of the outer hash here,
+        // we can re-use it between multiple calls via clone.
+        this.oHash = hash.create();
+        // Undo internal XOR && apply outer XOR
+        for (let i = 0; i < pad.length; i++)
+            pad[i] ^= 0x36 ^ 0x5c;
+        this.oHash.update(pad);
+        (0,hashes_utils/* clean */.uH)(pad);
     }
     update(buf) {
         (0,hashes_utils/* aexists */.CC)(this);
@@ -64159,13 +63558,13 @@ class _HMAC {
         this.destroy();
     }
     digest() {
-        (0,hashes_utils/* aexists */.CC)(this);
-        return (0,hashes_utils/* _digestOutput */.Pc)(this);
+        const out = new Uint8Array(this.oHash.outputLen);
+        this.digestInto(out);
+        return out;
     }
     _cloneInto(to) {
         // Create new instance without calling constructor since the key
         // is already in state and we don't know it.
-        const existing = to;
         to ||= Object.create(Object.getPrototypeOf(this), {});
         const { oHash, iHash, finished, destroyed, blockLen, outputLen, canXOF } = this;
         to = to;
@@ -64174,10 +63573,8 @@ class _HMAC {
         to.blockLen = blockLen;
         to.outputLen = outputLen;
         to.canXOF = canXOF;
-        // Only an existing destination has inner hash states to reuse; a fresh clone must not read
-        // `oHash` / `iHash` (a polluted Object.prototype value would reach the inner _cloneInto()).
-        to.oHash = oHash._cloneInto(existing?.oHash);
-        to.iHash = iHash._cloneInto(existing?.iHash);
+        to.oHash = oHash._cloneInto(to.oHash);
+        to.iHash = iHash._cloneInto(to.iHash);
         return to;
     }
     clone() {
@@ -64190,7 +63587,7 @@ class _HMAC {
     }
 }
 const hmac_hmac = /* @__PURE__ */ (() => {
-    const hmac_ = ((hash, key, message) => (0,hashes_utils/* _hashOnce */.RF)(new _HMAC(hash, key), message));
+    const hmac_ = ((hash, key, message) => new _HMAC(hash, key).update(message).digest());
     hmac_.create = (hash, key) => new _HMAC(hash, key);
     return hmac_;
 })();
@@ -64322,7 +63719,7 @@ const _DER = {
         // parse DER signature
         const { Err: E, _int: int, _tlv: tlv } = _DER;
         if (maxScalarBytes !== undefined) {
-            (0,curves_utils/* anumber */.Fe)(maxScalarBytes, 'maxScalarBytes');
+            (0,curves_utils/* asafenumber */.gr)(maxScalarBytes, 'maxScalarBytes');
             if (maxScalarBytes < 1)
                 throw new E('invalid signature: maxScalarBytes must be positive');
         }
@@ -64442,10 +63839,8 @@ function _splitEndoScalar(k, basis, n) {
     return { k1neg, k1, k2neg, k2 };
 }
 function validateSigFormat(format) {
-    if (typeof format !== 'string')
-        throw new TypeError('Signature format must be a string, got type=' + typeof format);
     if (!['compact', 'recovered', 'der'].includes(format))
-        throw new RangeError('Signature format must be "compact", "recovered", or "der"');
+        throw new Error('Signature format must be "compact", "recovered", or "der"');
     return format;
 }
 function validateSigOpts(opts, def) {
@@ -64455,9 +63850,8 @@ function validateSigOpts(opts, def) {
     // intentionally ignored so shared / superset option bags stay valid here too.
     // `extraEntropy` stays an opaque payload until the signing path consumes it.
     for (let optName of Object.keys(def)) {
-        const value = (0,curves_utils/* _getOwnOption */.v)(opts, optName);
         // @ts-ignore
-        optsn[optName] = value === undefined ? def[optName] : value;
+        optsn[optName] = opts[optName] === undefined ? def[optName] : opts[optName];
     }
     (0,curves_utils/* abool */.e8)(optsn.lowS, 'lowS');
     (0,curves_utils/* abool */.e8)(optsn.prehash, 'prehash');
@@ -64510,22 +63904,19 @@ function weierstrass(params, extraOpts = {}) {
     });
     // Snapshot every hook and take an owned copy of nested GLV configuration. Later mutations of
     // the caller's options must not change arithmetic, subgroup, or codec policy.
-    const endoOpts = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'endo');
-    const allowInfinityPoint = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'allowInfinityPoint');
-    const clearCofactor = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'clearCofactor');
-    const isTorsionFree = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'isTorsionFree');
-    const fromBytes = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'fromBytes');
-    const toBytes = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'toBytes');
-    const randomBytes = (0,curves_utils/* _getOwnOption */.v)(extraOpts, 'randomBytes') ?? curves_utils/* randomBytes */.po;
-    let endo;
+    const { endo: endoOpts, allowInfinityPoint, clearCofactor, isTorsionFree, fromBytes, toBytes, } = extraOpts;
+    const randomBytes = extraOpts.randomBytes === undefined ? curves_utils/* randomBytes */.po : extraOpts.randomBytes;
     if (endoOpts) {
-        const beta = (0,curves_utils/* _getOwnOption */.v)(endoOpts, 'beta');
-        const basises = (0,curves_utils/* _getOwnOption */.v)(endoOpts, 'basises');
-        if (!Fp.is0(CURVE.a) || typeof beta !== 'bigint' || !Array.isArray(basises)) {
+        if (!Fp.is0(CURVE.a) || typeof endoOpts.beta !== 'bigint' || !Array.isArray(endoOpts.basises)) {
             throw new Error('invalid endo: expected "beta": bigint and "basises": array');
         }
-        endo = { beta, basises: basises.map((basis) => [...basis]) };
     }
+    const endo = endoOpts
+        ? {
+            beta: endoOpts.beta,
+            basises: endoOpts.basises.map((basis) => [...basis]),
+        }
+        : undefined;
     const lengths = getWLengths(Fp, Fn);
     function assertCompressionIsSupported() {
         if (!Fp.isOdd)
@@ -64538,7 +63929,7 @@ function weierstrass(params, extraOpts = {}) {
         // curves that opt into infinity as a public point value get the SEC 1 byte form.
         if (point.is0()) {
             if (!allowInfinityPoint)
-                throw new RangeError('bad point: ZERO');
+                throw new Error('bad point: ZERO');
             return Uint8Array.of(0); // SEC 1 v2.0 §2.3.3
         }
         const { x, y } = point.toAffine();
@@ -64570,7 +63961,7 @@ function weierstrass(params, extraOpts = {}) {
         if (length === comp && (head === 0x02 || head === 0x03)) {
             const x = Fp.fromBytes(tail);
             if (!Fp.isValid(x))
-                throw new RangeError('bad point: is not on curve, wrong x');
+                throw new Error('bad point: is not on curve, wrong x');
             const y2 = weierstrassEquation(x); // y² = x³ + ax + b
             let y;
             try {
@@ -64578,10 +63969,8 @@ function weierstrass(params, extraOpts = {}) {
             }
             catch (sqrtError) {
                 const err = sqrtError instanceof Error ? ': ' + sqrtError.message : '';
-                throw new RangeError('bad point: is not on curve, sqrt error' + err);
+                throw new Error('bad point: is not on curve, sqrt error' + err);
             }
-            if (Fp.is0(y))
-                throw new RangeError('bad point: y=0');
             assertCompressionIsSupported();
             const evenY = Fp.isOdd(y);
             const evenH = (head & 1) === 1; // ECDSA-specific
@@ -64595,13 +63984,11 @@ function weierstrass(params, extraOpts = {}) {
             const x = Fp.fromBytes(tail.subarray(0, L));
             const y = Fp.fromBytes(tail.subarray(L, L * 2));
             if (!isValidXY(x, y))
-                throw new RangeError('bad point: is not on curve');
-            if (Fp.is0(y))
-                throw new RangeError('bad point: y=0');
+                throw new Error('bad point: is not on curve');
             return { x, y };
         }
         else {
-            throw new RangeError(`bad point: got length ${length}, expected compressed=${comp} or uncompressed=${uncomp}`);
+            throw new Error(`bad point: got length ${length}, expected compressed=${comp} or uncompressed=${uncomp}`);
         }
     }
     const encodePoint = toBytes === undefined ? pointToBytes : toBytes;
@@ -64611,12 +63998,6 @@ function weierstrass(params, extraOpts = {}) {
     // the selection depends only on public curve constants.
     const b3 = Fp.mul(CURVE.b, _3n);
     const mulA = Fp.is0(CURVE.a) ? (_) => Fp.ZERO : (x) => Fp.mul(CURVE.a, x);
-    // NIST curves (P256, P384, P521) have a = -3, which allows dedicated RCB formulas
-    // (algorithms 4 and 6) that replace three a-multiplications with additions.
-    // Intermediate add/sub results there stay unreduced (addN/subN): the next mul reduces them anyway;
-    // only the final X3, Y3, Z3 are normalized.
-    const isAm3 = Fp.eql(CURVE.a, Fp.neg(Fp.mul(Fp.ONE, _3n)));
-    const B = CURVE.b;
     function weierstrassEquation(x) {
         const x2 = Fp.sqr(x);
         const x3 = Fp.mul(x2, x);
@@ -64643,7 +64024,7 @@ function weierstrass(params, extraOpts = {}) {
     /** Asserts coordinate is valid: 0 <= n < Fp.ORDER. */
     function acoord(title, n, banZero = false) {
         if (!Fp.isValid(n) || (banZero && Fp.is0(n)))
-            throw new RangeError(`bad point coordinate ${title}`);
+            throw new Error(`bad point coordinate ${title}`);
         // Extension-field elements are objects. Keep point coordinates detached from caller-owned
         // objects so their mutation cannot invalidate cached on-curve / subgroup checks. Primitive
         // field elements (bigints in shipped prime fields) are already immutable values.
@@ -64740,7 +64121,6 @@ function weierstrass(params, extraOpts = {}) {
          * @param isLazy - true will defer table computation until the first multiplication
          */
         precompute(windowSize = 6, isLazy = true) {
-            (0,curves_utils/* abool */.e8)(isLazy, 'isLazy');
             wnaf.setWindowSize(this, windowSize);
             if (!isLazy)
                 this.multiply(_3n); // random number
@@ -64753,26 +64133,22 @@ function weierstrass(params, extraOpts = {}) {
             if (p.is0()) {
                 // (0, 1, 0) aka ZERO is invalid in most contexts.
                 // In BLS, ZERO can be serialized, so we allow it.
-                // The curve equation at Z = 0 requires X = 0. The constructor requires Y != 0,
-                // so any (0, Y, 0) represents infinity and serializes to the same bytes.
-                if (allowInfinityPoint && Fp.is0(p.X) && Fp.is0(p.Z))
+                // Keep the accepted infinity encoding canonical: projective-equivalent (X, Y, 0) points
+                // like (1, 1, 0) compare equal to ZERO, but only (0, 1, 0) should pass this guard.
+                if (allowInfinityPoint && Fp.is0(p.X) && Fp.eql(p.Y, Fp.ONE) && Fp.is0(p.Z))
                     return;
-                throw new RangeError('bad point: ZERO');
+                throw new Error('bad point: ZERO');
             }
             if (validityCache.has(p))
                 return;
-            // Check Y²Z = X³ + aXZ² + bZ³ directly. Hash-to-curve calls this on
-            // secret-derived points, so avoid the variable-time inversion in toAffine().
-            const { X, Y, Z } = p;
-            const Z2 = Fp.sqr(Z);
-            const left = Fp.mul(Fp.sqr(Y), Z);
-            const X3 = Fp.mul(Fp.sqr(X), X);
-            const right = Fp.add(Fp.add(X3, mulA(Fp.mul(X, Z2))), Fp.mul(CURVE.b, Fp.mul(Z2, Z)));
-            // Some 3rd-party test vectors require different wording between here & `fromCompressedHex`.
-            if (!Fp.eql(left, right))
-                throw new RangeError('bad point: equation left != right');
+            // Some 3rd-party test vectors require different wording between here & `fromCompressedHex`
+            const { x, y } = p.toAffine();
+            if (!Fp.isValid(x) || !Fp.isValid(y))
+                throw new Error('bad point: x or y not field elements');
+            if (!isValidXY(x, y))
+                throw new Error('bad point: equation left != right');
             if (!p.isTorsionFree())
-                throw new RangeError('bad point: not in prime-order subgroup');
+                throw new Error('bad point: not in prime-order subgroup');
             validityCache.add(p);
         }
         hasEvenY() {
@@ -64800,42 +64176,6 @@ function weierstrass(params, extraOpts = {}) {
         // Cost: 8M + 3S + 3*a + 2*b3 + 15add.
         double() {
             const { X: X1, Y: Y1, Z: Z1 } = this;
-            if (isAm3) {
-                // https://eprint.iacr.org/2015/1060, algorithm 6. Cost: 8M + 3S + 2*b + 21add.
-                let t0 = Fp.sqr(X1), t1 = Fp.sqr(Y1), t2 = Fp.sqr(Z1); // prettier-ignore
-                let t3 = Fp.mul(X1, Y1);
-                t3 = Fp.addN(t3, t3); // step 5
-                let Z3 = Fp.mul(X1, Z1);
-                Z3 = Fp.addN(Z3, Z3);
-                let Y3 = Fp.mul(B, t2);
-                Y3 = Fp.subN(Y3, Z3);
-                let X3 = Fp.addN(Y3, Y3); // step 10
-                Y3 = Fp.addN(X3, Y3);
-                X3 = Fp.subN(t1, Y3);
-                Y3 = Fp.addN(t1, Y3);
-                Y3 = Fp.mul(X3, Y3);
-                X3 = Fp.mul(X3, t3); // step 15
-                t3 = Fp.addN(t2, t2);
-                t2 = Fp.addN(t2, t3);
-                Z3 = Fp.mul(B, Z3);
-                Z3 = Fp.subN(Z3, t2);
-                Z3 = Fp.subN(Z3, t0); // step 20
-                t3 = Fp.addN(Z3, Z3);
-                Z3 = Fp.addN(Z3, t3);
-                t3 = Fp.addN(t0, t0);
-                t0 = Fp.addN(t3, t0);
-                t0 = Fp.subN(t0, t2); // step 25
-                t0 = Fp.mul(t0, Z3);
-                Y3 = Fp.add(Y3, t0);
-                t0 = Fp.mul(Y1, Z1);
-                t0 = Fp.addN(t0, t0);
-                Z3 = Fp.mul(t0, Z3); // step 30
-                X3 = Fp.sub(X3, Z3);
-                Z3 = Fp.mul(t0, t1);
-                Z3 = Fp.add(Z3, Z3);
-                Z3 = Fp.add(Z3, Z3);
-                return new Point(X3, Y3, Z3);
-            }
             let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO; // prettier-ignore
             let t0 = Fp.mul(X1, X1); // step 1
             let t1 = Fp.mul(Y1, Y1);
@@ -64878,51 +64218,6 @@ function weierstrass(params, extraOpts = {}) {
             aprjpoint(other);
             const { X: X1, Y: Y1, Z: Z1 } = this;
             const { X: X2, Y: Y2, Z: Z2 } = other;
-            if (isAm3) {
-                // https://eprint.iacr.org/2015/1060, algorithm 4. Cost: 12M + 2*b + 29add.
-                let t0 = Fp.mul(X1, X2), t1 = Fp.mul(Y1, Y2), t2 = Fp.mul(Z1, Z2); // prettier-ignore
-                let t3 = Fp.addN(X1, Y1);
-                let t4 = Fp.addN(X2, Y2); // step 5
-                t3 = Fp.mul(t3, t4);
-                t4 = Fp.addN(t0, t1);
-                t3 = Fp.subN(t3, t4);
-                t4 = Fp.addN(Y1, Z1);
-                let X3 = Fp.addN(Y2, Z2); // step 10
-                t4 = Fp.mul(t4, X3);
-                X3 = Fp.addN(t1, t2);
-                t4 = Fp.subN(t4, X3);
-                X3 = Fp.addN(X1, Z1);
-                let Y3 = Fp.addN(X2, Z2); // step 15
-                X3 = Fp.mul(X3, Y3);
-                Y3 = Fp.addN(t0, t2);
-                Y3 = Fp.subN(X3, Y3);
-                let Z3 = Fp.mul(B, t2);
-                X3 = Fp.subN(Y3, Z3); // step 20
-                Z3 = Fp.addN(X3, X3);
-                X3 = Fp.addN(X3, Z3);
-                Z3 = Fp.subN(t1, X3);
-                X3 = Fp.addN(t1, X3);
-                Y3 = Fp.mul(B, Y3); // step 25
-                t1 = Fp.addN(t2, t2);
-                t2 = Fp.addN(t1, t2);
-                Y3 = Fp.subN(Y3, t2);
-                Y3 = Fp.subN(Y3, t0);
-                t1 = Fp.addN(Y3, Y3); // step 30
-                Y3 = Fp.addN(t1, Y3);
-                t1 = Fp.addN(t0, t0);
-                t0 = Fp.addN(t1, t0);
-                t0 = Fp.subN(t0, t2);
-                t1 = Fp.mul(t4, Y3); // step 35
-                t2 = Fp.mul(t0, Y3);
-                Y3 = Fp.mul(X3, Z3);
-                Y3 = Fp.add(Y3, t2);
-                X3 = Fp.mul(t3, X3);
-                X3 = Fp.sub(X3, t1); // step 40
-                Z3 = Fp.mul(t4, Z3);
-                t1 = Fp.mul(t3, t0);
-                Z3 = Fp.add(Z3, t1);
-                return new Point(X3, Y3, Z3);
-            }
             let X3 = Fp.ZERO, Y3 = Fp.ZERO, Z3 = Fp.ZERO; // prettier-ignore
             let t0 = Fp.mul(X1, X2); // step 1
             let t1 = Fp.mul(Y1, Y2);
@@ -65075,10 +64370,10 @@ function weierstrass(params, extraOpts = {}) {
                 return this; // Fast-path
             if (clearCofactor)
                 return clearCofactor(Point, this);
-            // Cofactors can exceed Fn.ORDER, as with BN254 G2.
-            return cofactor < Fn.ORDER
-                ? this.multiplyUnsafe(cofactor)
-                : wnaf.mulUnsafe(this, cofactor, normalize);
+            // Default fallback assumes the cofactor fits the usual subgroup-scalar
+            // multiplyUnsafe() contract. Curves with larger / structured cofactors
+            // should define a clearCofactor override anyway (e.g. psi/Frobenius maps).
+            return this.multiplyUnsafe(cofactor);
         }
         isSmallOrder() {
             if (cofactor === _1n)
@@ -65144,9 +64439,8 @@ function getWLengths(Fp, Fn) {
  */
 function ecdh(Point, ecdhOpts = {}) {
     (0,curve/* validatePointCons */.ej)(Point);
-    (0,curves_utils/* validateObject */.Q5)(ecdhOpts, {}, { randomBytes: 'function' });
     const { Fn } = Point;
-    const randomBytes_ = (0,curves_utils/* _getOwnOption */.v)(ecdhOpts, 'randomBytes') ?? curves_utils/* randomBytes */.po;
+    const randomBytes_ = ecdhOpts.randomBytes === undefined ? curves_utils/* randomBytes */.po : ecdhOpts.randomBytes;
     // Keep the advertised seed length aligned with mapHashToField(), which keeps a hard 16-byte
     // minimum even on toy curves.
     const lengths = Object.assign(getWLengths(Point.Fp, Fn), {
@@ -65163,9 +64457,6 @@ function ecdh(Point, ecdhOpts = {}) {
     }
     function isValidPublicKey(publicKey, isCompressed) {
         const { publicKey: comp, publicKeyUncompressed } = lengths;
-        // Misuse throws; only keys that fail validation return false.
-        if (isCompressed !== undefined)
-            (0,curves_utils/* abool */.e8)(isCompressed, 'isCompressed');
         try {
             const l = publicKey.length;
             if (isCompressed === true && l !== comp)
@@ -65284,13 +64575,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
         bits2int: 'function',
         bits2int_modN: 'function',
     });
-    // Snapshot only own option values: inherited Object.prototype keys (pollution) are ignored.
-    const opts = Object.create(null);
-    for (const k of ['hmac', 'lowS', 'randomBytes', 'bits2int', 'bits2int_modN']) {
-        const v = (0,curves_utils/* _getOwnOption */.v)(ecdsaOpts, k);
-        if (v !== undefined)
-            opts[k] = v;
-    }
+    const opts = Object.assign({}, ecdsaOpts);
     const randomBytes = opts.randomBytes === undefined ? curves_utils/* randomBytes */.po : opts.randomBytes;
     const hmac = opts.hmac === undefined
         ? (key, msg) => hmac_hmac(hash_, key, msg)
@@ -65488,7 +64773,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
      * this will be invalid at least for P521. Also it can be bigger for P224 + SHA256.
      */
     function prepSig(message, secretKey, opts) {
-        const { lowS, prehash, extraEntropy, format } = validateSigOpts(opts, defaultSigOpts);
+        const { lowS, prehash, extraEntropy } = validateSigOpts(opts, defaultSigOpts);
         message = validateMsgAndHash(message, prehash); // RFC6979 3.2 A: h1 = H(m)
         // We can't later call bits2octets, since nested bits2int is broken for curves
         // with fnBits % 8 !== 0. Because of that, we unwrap it here as int2octets call.
@@ -65499,7 +64784,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
             throw new Error('invalid private key');
         const seedArgs = [int2octets(d), int2octets(h1int)];
         // extraEntropy. RFC6979 3.6: additional k' (optional).
-        if (extraEntropy !== false) {
+        if (extraEntropy != null && extraEntropy !== false) {
             // K = HMAC_K(V || 0x00 || int2octets(x) || bits2octets(h1) || k')
             // gen random bytes OR pass as-is
             const e = extraEntropy === true ? randomBytes(lengths.secretKey) : extraEntropy;
@@ -65551,7 +64836,7 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
             }
             return new Signature(r, normS, hasLargeRecoveryLifts ? undefined : recovery);
         }
-        return { seed, k2sig, format };
+        return { seed, k2sig };
     }
     /**
      * Signs a message or message hash with a secret key.
@@ -65567,32 +64852,10 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
      * ```
      */
     function sign(message, secretKey, opts = {}) {
-        const { seed, k2sig, format } = prepSig(message, secretKey, opts); // Steps A, D of RFC6979 3.2.
+        const { seed, k2sig } = prepSig(message, secretKey, opts); // Steps A, D of RFC6979 3.2.
         const drbg = (0,curves_utils/* createHmacDrbg */.fg)(hash_.outputLen, Fn.BYTES, hmac);
         const sig = drbg(seed, k2sig); // Steps B, C, D, E, F, G
-        return sig.toBytes(format);
-    }
-    // Lengths produced by the point codec, which may be custom. Includes the infinity encoding on
-    // curves that allow it, so it decodes and is then rejected instead of throwing.
-    let publicKeyLengths;
-    function getPublicKeyLengths() {
-        if (publicKeyLengths !== undefined)
-            return publicKeyLengths;
-        const res = [];
-        const encodings = [
-            [Point.BASE, true],
-            [Point.BASE, false],
-            [Point.ZERO, true],
-        ];
-        for (const [p, isCompressed] of encodings) {
-            try {
-                const len = p.toBytes(isCompressed).length;
-                if (!res.includes(len))
-                    res.push(len);
-            }
-            catch { }
-        }
-        return (publicKeyLengths = res);
+        return sig.toBytes(opts.format);
     }
     /**
      * Verifies a signature against message and public key.
@@ -65610,14 +64873,10 @@ function ecdsa(Point, hash, ecdsaOpts = {}) {
     function verify(signature, message, publicKey, opts = {}) {
         const { lowS, prehash, format } = validateSigOpts(opts, defaultSigOpts);
         publicKey = (0,curves_utils/* abytes */.DO)(publicKey, undefined, 'publicKey');
-        // Wrong-length keys are misuse and throw; correctly sized keys that fail to decode return false.
-        const pubLens = getPublicKeyLengths();
-        if (!pubLens.includes(publicKey.length))
-            throw new RangeError(`"publicKey" expected Uint8Array of length ${pubLens.join(' or ')}, got length=${publicKey.length}`);
         message = validateMsgAndHash(message, prehash);
         if (!(0,curves_utils/* isBytes */.aY)(signature)) {
             const end = signature instanceof Signature ? ', use sig.toBytes()' : '';
-            throw new TypeError('verify expects Uint8Array signature' + end);
+            throw new Error('verify expects Uint8Array signature' + end);
         }
         validateSigLength(signature, format); // execute this twice because we want loud error
         try {
@@ -65767,11 +65026,17 @@ const Pointk1 = /* @__PURE__ */ weierstrass(secp256k1_CURVE, {
 const secp256k1_secp256k1 = /* @__PURE__ */ ecdsa(Pointk1, sha2/* sha256 */.sc);
 // Schnorr signatures are superior to ECDSA from above. Below is Schnorr-specific BIP0340 code.
 // https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki
+/** An object mapping tags to their tagged hash prefix of [SHA256(tag) | SHA256(tag)] */
+const TAGGED_HASH_PREFIXES = Object.create(null);
 // BIP-340 phrases tags as UTF-8, but all current standardized names here are 7-bit ASCII.
-// Public callers can supply arbitrary tags, so compute the prefix without retaining it.
 function taggedHash(tag, ...messages) {
-    const tagH = (0,sha2/* sha256 */.sc)((0,curves_utils/* asciiToBytes */.Mh)(tag));
-    return (0,sha2/* sha256 */.sc)((0,curves_utils/* concatBytes */.Id)(tagH, tagH, ...messages));
+    let tagP = TAGGED_HASH_PREFIXES[tag];
+    if (tagP === undefined) {
+        const tagH = (0,sha2/* sha256 */.sc)((0,curves_utils/* asciiToBytes */.Mh)(tag));
+        tagP = (0,curves_utils/* concatBytes */.Id)(tagH, tagH);
+        TAGGED_HASH_PREFIXES[tag] = tagP;
+    }
+    return (0,sha2/* sha256 */.sc)((0,curves_utils/* concatBytes */.Id)(tagP, ...messages));
 }
 // ECDSA compact points are 33-byte. Schnorr is 32: we strip first byte 0x02 or 0x03
 const pointToBytes = (point) => point.toBytes(true).slice(1);
@@ -65857,8 +65122,7 @@ function schnorrSign(message, secretKey, auxRand = randomBytes(32)) {
  */
 function schnorrVerify(signature, message, publicKey) {
     const { Fp, Fn, BASE } = Pointk1;
-    // The parsed r and hashed r must come from the same byte snapshot.
-    const sig = copyBytes(abytes(signature, 64, 'signature'));
+    const sig = abytes(signature, 64, 'signature');
     const m = abytes(message, undefined, 'message');
     const pub = abytes(publicKey, 32, 'publicKey');
     try {
@@ -66012,9 +65276,6 @@ const secp256k1_FROST = /* @__PURE__ */ (/* unused pure expression or super */ n
     hash: sha256,
 }))()));
 // Taproot utils
-function parseFrostPoint(bytes) {
-    return Pointk1.fromBytes((0,curves_utils/* abytes */.DO)(bytes, 33, 'point'));
-}
 // `undefined` means "disable TapTweak entirely"; callers that want the BIP-341/BIP-386 empty
 // merkle root must pass `new Uint8Array(0)` explicitly.
 function tweak(point, merkleRoot) {
@@ -66029,21 +65290,21 @@ function tweak(point, merkleRoot) {
     return t;
 }
 function frostPubToEvenY(pub) {
-    const VK = parseFrostPoint(pub.commitments[0]);
+    const VK = Pointk1.fromBytes(pub.commitments[0]);
     // Keep aliasing on the already-even path so wrapper callers can skip unnecessary cloning.
     if (hasEven(VK.y))
         return pub;
     return {
         signers: { min: pub.signers.min, max: pub.signers.max },
-        commitments: pub.commitments.map((i) => parseFrostPoint(i).negate().toBytes()),
+        commitments: pub.commitments.map((i) => Pointk1.fromBytes(i).negate().toBytes()),
         verifyingShares: Object.fromEntries(Object.entries(pub.verifyingShares).map(([k, v]) => [
             k,
-            parseFrostPoint(v).negate().toBytes(),
+            Pointk1.fromBytes(v).negate().toBytes(),
         ])),
     };
 }
 function frostSecretToEvenY(s, pub) {
-    const VK = parseFrostPoint(pub.commitments[0]);
+    const VK = Pointk1.fromBytes(pub.commitments[0]);
     // Keep aliasing on the already-even path so wrapper callers can preserve package identity.
     if (hasEven(VK.y))
         return s;
@@ -66066,7 +65327,7 @@ function frostTweakSecret(s, pub, merkleRoot) {
     const Fn = Pointk1.Fn;
     const keyPackage = frostSecretToEvenY(s, pub);
     const evenPub = frostPubToEvenY(pub);
-    const t = tweak(parseFrostPoint(evenPub.commitments[0]), merkleRoot);
+    const t = tweak(Pointk1.fromBytes(evenPub.commitments[0]), merkleRoot);
     const signingShare = Fn.toBytes(Fn.add(Fn.fromBytes(keyPackage.signingShare), t));
     return {
         identifier: keyPackage.identifier,
@@ -66075,19 +65336,17 @@ function frostTweakSecret(s, pub, merkleRoot) {
 }
 function frostTweakPublic(pub, merkleRoot) {
     const PKPackage = frostPubToEvenY(pub);
-    const t = tweak(parseFrostPoint(PKPackage.commitments[0]), merkleRoot);
+    const t = tweak(Pointk1.fromBytes(PKPackage.commitments[0]), merkleRoot);
     // Disabled TapTweak (t=0): return the even-Y-normalized package as-is. multiply() rejects
     // zero scalars, and adding [0]G would be a no-op anyway.
     if (t === secp256k1_0n)
         return PKPackage;
     const tp = Pointk1.BASE.multiply(t);
-    const commitments = PKPackage.commitments.map((c, i) => (i === 0 ? parseFrostPoint(c).add(tp) : parseFrostPoint(c)).toBytes());
-    // Only transform explicit participant entries. Inherited enumerable properties are not shares,
-    // and Object.fromEntries defines `__proto__` as data instead of invoking its legacy setter.
-    const verifyingShares = Object.fromEntries(Object.entries(PKPackage.verifyingShares).map(([k, share]) => [
-        k,
-        parseFrostPoint(share).add(tp).toBytes(),
-    ]));
+    const commitments = PKPackage.commitments.map((c, i) => (i === 0 ? Pointk1.fromBytes(c).add(tp) : Pointk1.fromBytes(c)).toBytes());
+    const verifyingShares = {};
+    for (const k in PKPackage.verifyingShares) {
+        verifyingShares[k] = Pointk1.fromBytes(PKPackage.verifyingShares[k]).add(tp).toBytes();
+    }
     return {
         signers: { min: PKPackage.signers.min, max: PKPackage.signers.max },
         commitments,
@@ -66116,16 +65375,11 @@ const schnorr_FROST = /* @__PURE__ */ (/* unused pure expression or super */ nul
     // Taproot related hacks
     parsePublicKey(publicKey) {
         // External Taproot keys are x-only, but local key packages still use compressed points.
-        const len = publicKey.length;
-        if (len !== 32 && len !== 33)
-            throw new RangeError(`expected x-only or compressed public key, got length=${len}`);
-        // Undecodable keys of a supported length map to the identity, which verify() rejects.
-        try {
-            return len === 32 ? lift_x(bytesToNumberBE(publicKey)) : Pointk1.fromBytes(publicKey);
-        }
-        catch {
-            return Pointk1.ZERO;
-        }
+        if (publicKey.length === 32)
+            return lift_x(bytesToNumberBE(publicKey));
+        if (publicKey.length === 33)
+            return Pointk1.fromBytes(publicKey);
+        throw new Error(`expected x-only or compressed public key, got length=${publicKey.length}`);
     },
     adjustScalar(n) {
         const PK = Pointk1.BASE.multiply(n);
@@ -84687,7 +83941,7 @@ function computeMessageHashV2(type, appEventVersion, contentHash, timestamp, ext
 }
 
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/sha2.js + 2 modules
-var sha2 = __nccwpck_require__(2727);
+var sha2 = __nccwpck_require__(5108);
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/utils.js
 var utils = __nccwpck_require__(2565);
 ;// CONCATENATED MODULE: ./node_modules/@runonflux/flux-spec-backend/src/signature/arcaneAttestation.js
@@ -99819,7 +99073,7 @@ function appRenewalSigners(chain, height) {
 /* harmony export */   Tn: () => (/* binding */ base58CheckDecode)
 /* harmony export */ });
 /* unused harmony exports base58Encode, base58Decode, base58CheckEncode */
-/* harmony import */ var _noble_hashes_sha2_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(2727);
+/* harmony import */ var _noble_hashes_sha2_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(5108);
 /* harmony import */ var _present_js__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(7912);
 
 
@@ -103603,7 +102857,7 @@ __nccwpck_require__.d(__webpack_exports__, {
 // UNUSED EXPORTS: assertEd25519Agrees, hasIdentityR
 
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/sha2.js + 2 modules
-var sha2 = __nccwpck_require__(2727);
+var sha2 = __nccwpck_require__(5108);
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/utils.js
 var utils = __nccwpck_require__(2565);
 // EXTERNAL MODULE: ./node_modules/@noble/curves/utils.js
@@ -103657,9 +102911,9 @@ function isEdValidXY(Fp, CURVE, x, y) {
  * ```
  */
 function edwards(params, extraOpts = {}) {
-    (0,curves_utils/* validateObject */.Q5)(extraOpts, {}, { FpFnLE: 'boolean' }, 'extraOpts');
+    (0,curves_utils/* validateObject */.Q5)(extraOpts, {}, {}, 'extraOpts');
     const opts = extraOpts;
-    const validated = (0,curve/* createCurveFields */.Pl)('edwards', params, opts, (0,curves_utils/* _getOwnOption */.v)(opts, 'FpFnLE'));
+    const validated = (0,curve/* createCurveFields */.Pl)('edwards', params, opts, opts.FpFnLE);
     const { Fp, Fn } = validated;
     let CURVE = validated.CURVE;
     const { h: cofactor } = CURVE;
@@ -103673,21 +102927,16 @@ function edwards(params, extraOpts = {}) {
     if ((0,modular/* FpLegendre */.tB)(Fp, CURVE.d) !== -1)
         throw new Error('edwards: CURVE.d must be a non-square in Fp for complete addition formulas');
     (0,curves_utils/* validateObject */.Q5)(opts, {}, { uvRatio: 'function', randomBytes: 'function' });
-    const randomBytes = (0,curves_utils/* _getOwnOption */.v)(opts, 'randomBytes') ?? curves_utils/* randomBytes */.po;
-    const uvRatioOpt = (0,curves_utils/* _getOwnOption */.v)(opts, 'uvRatio');
-    // The ZIP-215 bound follows the base-field byte container.
+    const randomBytes = opts.randomBytes === undefined ? curves_utils/* randomBytes */.po : opts.randomBytes;
+    // Coordinate and ZIP-215 bounds follow the base-field byte container, not scalar bytes.
     const MASK = _2n << (BigInt(Fp.BYTES * 8) - _1n);
-    if (!Fp.isLE)
-        throw new RangeError('edwards: Fp must be little-endian');
-    if (Fp.ORDER >= MASK >> _1n)
-        throw new RangeError('edwards: Fp needs a spare top bit for the sign of x, use wider Fp');
     function isOdd(n) {
         if (!Fp.isOdd)
             throw new Error('Field does not have .isOdd()');
         return Fp.isOdd(n);
     }
     // sqrt(u/v)
-    const uvRatio = uvRatioOpt === undefined
+    const uvRatio = opts.uvRatio === undefined
         ? (u, v) => {
             try {
                 return { isValid: true, value: Fp.sqrt(Fp.div(u, v)) };
@@ -103696,7 +102945,7 @@ function edwards(params, extraOpts = {}) {
                 return { isValid: false, value: _0n };
             }
         }
-        : uvRatioOpt;
+        : opts.uvRatio;
     // Validate whether the passed curve params are valid.
     // equation ax² + y² = 1 + dx²y² should work for generator point.
     if (!isEdValidXY(Fp, CURVE, CURVE.Gx, CURVE.Gy))
@@ -103707,10 +102956,13 @@ function edwards(params, extraOpts = {}) {
     const mulA = Fp.eql(CURVE.a, Fp.neg(Fp.ONE)) ? (x) => Fp.neg(x)
         : Fp.eql(CURVE.a, Fp.ONE) ? (x) => x
             : (x) => Fp.mul(CURVE.a, x); // prettier-ignore
-    /** Asserts coordinate is valid: 0 <= n < Fp.ORDER. */
+    /**
+     * Asserts coordinate is valid: 0 <= n < MASK.
+     * Coordinates >= Fp.ORDER are allowed for zip215.
+     */
     function acoord(title, n, banZero = false) {
         const min = banZero ? _1n : _0n;
-        (0,curves_utils/* aInRange */.aK)('coordinate ' + title, n, min, Fp.ORDER);
+        (0,curves_utils/* aInRange */.aK)('coordinate ' + title, n, min, MASK);
         return n;
     }
     function aedpoint(other) {
@@ -103774,15 +103026,15 @@ function edwards(params, extraOpts = {}) {
             const v = Fp.sub(Fp.mulN(d, y2), a); // v = d y² - a.
             let { isValid, value: x } = uvRatio(u, v); // √(u/v)
             if (!isValid)
-                throw new RangeError('bad point: invalid y coordinate');
+                throw new Error('bad point: invalid y coordinate');
             const isXOdd = isOdd(x); // There are 2 square roots. Use x_0 bit to select proper
             const isLastByteOdd = (lastByte & 0x80) !== 0; // x_0, last bit
             if (!zip215 && Fp.is0(x) && isLastByteOdd)
                 // if x=0 and x_0 = 1, fail
-                throw new RangeError('bad point: x=0 and x_0=1');
+                throw new Error('bad point: x=0 and x_0=1');
             if (isLastByteOdd !== isXOdd)
                 x = Fp.neg(x); // if x_0 != x mod 2, set x = p-x
-            return Point.fromAffine({ x, y: zip215 ? Fp.create(y) : y });
+            return Point.fromAffine({ x, y });
         }
         static fromHex(hex, zip215 = false) {
             return Point.fromBytes((0,curves_utils/* hexToBytes */.aT)(hex), zip215);
@@ -103794,7 +103046,6 @@ function edwards(params, extraOpts = {}) {
             return this.toAffine().y;
         }
         precompute(windowSize = 6, isLazy = true) {
-            (0,curves_utils/* abool */.e8)(isLazy, 'isLazy');
             wnaf.setWindowSize(this, windowSize);
             if (!isLazy)
                 this.multiply(_2n); // random number
@@ -103809,7 +103060,7 @@ function edwards(params, extraOpts = {}) {
             // callers often reach it only through broken hash/scalar plumbing; rejecting it here avoids
             // silently treating that degenerate state as an ordinary public point.
             if (p.is0())
-                throw new RangeError('bad point: ZERO'); // TODO: optimize, with vars below?
+                throw new Error('bad point: ZERO'); // TODO: optimize, with vars below?
             // Equation in affine coordinates: ax² + y² = 1 + dx²y²
             // Equation in projective coordinates (X/Z, Y/Z, Z):  (aX² + Y²)Z² = Z⁴ + dX²Y²
             const { X, Y, Z, T } = p;
@@ -103821,12 +103072,12 @@ function edwards(params, extraOpts = {}) {
             const left = Fp.mul(Fp.add(aX2, Y2), Z2); // (aX² + Y²)Z²
             const right = Fp.add(Z4, Fp.mul(d, Fp.mul(X2, Y2))); // Z⁴ + dX²Y²
             if (!Fp.eql(left, right))
-                throw new RangeError('bad point: equation left != right (1)');
+                throw new Error('bad point: equation left != right (1)');
             // In Extended coordinates we also have T, which is x*y=T/Z: check X*Y == Z*T
             const XY = Fp.mul(X, Y);
             const ZT = Fp.mul(Z, T);
             if (!Fp.eql(XY, ZT))
-                throw new RangeError('bad point: equation left != right (2)');
+                throw new Error('bad point: equation left != right (2)');
         }
         // Compare one point to another.
         equals(other) {
@@ -103967,6 +103218,7 @@ function edwards(params, extraOpts = {}) {
         }
         toBytes() {
             const { x, y } = this.toAffine();
+            // Fp.toBytes() allows non-canonical encoding of y (>= p).
             const bytes = Fp.toBytes(y);
             // Each y has 2 valid points: (x, y), (x,-y).
             // When compressing, it's enough to store y and use the last byte to encode sign of x
@@ -104052,20 +103304,6 @@ class PrimeEdwardsPoint {
         // may choose Edwards representatives that differ by small torsion, so
         // checking `this.ep.isTorsionFree()` here would reject valid wrapper points.
         this.ep.assertValidity();
-        if (this.is0())
-            throw new RangeError('bad point: ZERO');
-        // The codec decodes to representatives in 2E. Equality with that representative
-        // confirms membership in the quotient group even if the Edwards points differ.
-        const Point = this.constructor;
-        let decoded;
-        try {
-            decoded = Point.fromBytes(this.toBytes());
-        }
-        catch {
-            throw new RangeError('bad point: not in 2E subgroup');
-        }
-        if (!this.equals(decoded))
-            throw new RangeError('bad point: not in 2E subgroup');
     }
     /**
      * Return affine coordinates of the current internal Edwards representative.
@@ -104083,12 +103321,12 @@ class PrimeEdwardsPoint {
         return this.toHex();
     }
     isTorsionFree() {
-        // Valid Ristretto/Decaf elements have prime order even when their Edwards
-        // representatives carry torsion. assertValidity() checks membership.
+        // Abstract Ristretto/Decaf elements are already prime-order even when the
+        // hidden Edwards representative is not torsion-free.
         return true;
     }
     isSmallOrder() {
-        return this.is0();
+        return false;
     }
     add(other) {
         this.assertSame(other);
@@ -104154,10 +103392,8 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
         toMontgomery: 'function',
         toMontgomerySecret: 'function',
     });
-    const prehash = (0,curves_utils/* _getOwnOption */.v)(opts, 'prehash');
+    const { prehash } = opts;
     const { BASE, Fp, Fn } = Point;
-    if (!Fn.isLE)
-        throw new RangeError('eddsa: Fn must be little-endian');
     const outputLen = hash.outputLen;
     const expectedLen = 2 * Fp.BYTES;
     // When hash metadata is available, reject incompatible EdDSA wrappers at construction time
@@ -104167,22 +103403,20 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
         if (outputLen !== expectedLen)
             throw new Error(`hash.outputLen must be ${expectedLen}, got ${outputLen}`);
     }
-    const randomBytes = (0,curves_utils/* _getOwnOption */.v)(opts, 'randomBytes') ?? curves_utils/* randomBytes */.po;
-    const toMontgomery = (0,curves_utils/* _getOwnOption */.v)(opts, 'toMontgomery');
-    const toMontgomerySecret = (0,curves_utils/* _getOwnOption */.v)(opts, 'toMontgomerySecret');
-    const adjustScalarBytesOpt = (0,curves_utils/* _getOwnOption */.v)(opts, 'adjustScalarBytes');
-    const adjustScalarBytes = adjustScalarBytesOpt === undefined
+    const randomBytes = opts.randomBytes === undefined ? curves_utils/* randomBytes */.po : opts.randomBytes;
+    const toMontgomery = opts.toMontgomery;
+    const toMontgomerySecret = opts.toMontgomerySecret;
+    const adjustScalarBytes = opts.adjustScalarBytes === undefined
         ? (bytes) => bytes
-        : adjustScalarBytesOpt;
-    const domainOpt = (0,curves_utils/* _getOwnOption */.v)(opts, 'domain');
-    const domain = domainOpt === undefined
+        : opts.adjustScalarBytes;
+    const domain = opts.domain === undefined
         ? (data, ctx, phflag) => {
             (0,curves_utils/* abool */.e8)(phflag, 'phflag');
             if (ctx.length || phflag)
                 throw new Error('Contexts/pre-hash are not supported');
             return data;
         }
-        : domainOpt; // NOOP
+        : opts.domain; // NOOP
     // Parse an EdDSA digest as a little-endian integer and reduce it modulo the scalar field order.
     function modN_LE(hash) {
         return Fn.create((0,curves_utils/* bytesToNumberLE */.lX)(hash)); // Not Fn.fromBytes: it has length limit
@@ -104221,21 +103455,18 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
     /** Signs message with secret key. RFC8032 5.1.6 */
     function sign(msg, secretKey, options = {}) {
         (0,curves_utils/* validateObject */.Q5)(options, {}, {}, 'options');
-        // The nonce and challenge must use the same message and context bytes.
+        // Snapshot once: nonce and challenge must use the same invocation-time message bytes.
         msg = (0,curves_utils/* copyBytes */.nC)((0,curves_utils/* abytes */.DO)(msg, undefined, 'message'));
-        let context = (0,curves_utils/* _getOwnOption */.v)(options, 'context');
-        if (context !== undefined)
-            context = (0,curves_utils/* copyBytes */.nC)((0,curves_utils/* abytes */.DO)(context, undefined, 'context'));
         if (prehash)
             msg = prehash(msg); // for ed25519ph etc.
         const { prefix, scalar, pointBytes } = getExtendedPublicKey(secretKey);
-        const r = hashDomainToScalar(context, prefix, msg); // r = dom2(F, C) || prefix || PH(M)
+        const r = hashDomainToScalar(options.context, prefix, msg); // r = dom2(F, C) || prefix || PH(M)
         // RFC 8032 5.1.6 allows r mod L = 0, and SUPERCOP ref10 accepts the resulting identity-point
         // signature.
         // We intentionally keep the safe multiply() rejection here so a miswired all-zero hash provider
         // fails loudly instead of silently producing a degenerate signature.
         const R = BASE.multiply(r).toBytes(); // R = rG
-        const k = hashDomainToScalar(context, R, pointBytes, msg); // R || A || PH(M)
+        const k = hashDomainToScalar(options.context, R, pointBytes, msg); // R || A || PH(M)
         const s = Fn.create(r + k * scalar); // S = (r + k * s) mod L
         if (!Fn.isValid(s))
             throw new Error('sign failed: invalid s'); // 0 <= s < L
@@ -104245,7 +103476,7 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
     // Keep the shared helper strict by default: RFC 8032 / NIST-style wrappers should reject
     // non-canonical encodings unless they explicitly opt into ZIP-215's more permissive decode rules.
     const verifyOpts = {
-        zip215: (0,curves_utils/* _getOwnOption */.v)(opts, 'zip215'),
+        zip215: opts.zip215,
     };
     /**
      * Verifies EdDSA signature against message and public key. RFC 8032 §§5.1.7 and 5.2.7.
@@ -104255,20 +103486,14 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
         // Validate before destructuring so explicit null follows the standard options error.
         (0,curves_utils/* validateObject */.Q5)(options);
         // Preserve the wrapper-selected default for `{}` / `{ zip215: undefined }`, not just omitted opts.
-        const context = (0,curves_utils/* _getOwnOption */.v)(options, 'context');
-        const zip215Option = (0,curves_utils/* _getOwnOption */.v)(options, 'zip215');
-        const zip215 = zip215Option === undefined ? !!verifyOpts.zip215 : zip215Option;
+        const { context } = options;
+        const zip215 = options.zip215 === undefined ? !!verifyOpts.zip215 : options.zip215;
         const len = lengths.signature;
-        // R and A must be decoded and hashed from the same byte snapshots.
-        sig = (0,curves_utils/* copyBytes */.nC)((0,curves_utils/* abytes */.DO)(sig, len, 'signature'));
+        sig = (0,curves_utils/* abytes */.DO)(sig, len, 'signature');
         msg = (0,curves_utils/* abytes */.DO)(msg, undefined, 'message');
-        publicKey = (0,curves_utils/* copyBytes */.nC)((0,curves_utils/* abytes */.DO)(publicKey, lengths.publicKey, 'publicKey'));
+        publicKey = (0,curves_utils/* abytes */.DO)(publicKey, lengths.publicKey, 'publicKey');
         if (zip215 !== undefined)
             (0,curves_utils/* abool */.e8)(zip215, 'zip215');
-        // Context is caller input: validate it (type, and the curve's domain rules such as Ed25519ctx's
-        // non-empty / <= 255 bytes) before decoding, so misuse throws even when sig / publicKey are
-        // undecodable or small-order and verify would otherwise return false without reaching it.
-        domain(Uint8Array.of(), context === undefined ? Uint8Array.of() : (0,curves_utils/* abytes */.DO)(context, undefined, 'context'), !!prehash);
         if (prehash)
             msg = prehash(msg); // for ed25519ph, etc
         const mid = len / 2;
@@ -104317,9 +103542,6 @@ function eddsa(Point, cHash, eddsaOpts = {}) {
         return (0,curves_utils/* isBytes */.aY)(key) && key.length === lengths.secretKey;
     }
     function isValidPublicKey(key, zip215) {
-        // Misuse throws; only keys that fail validation return false.
-        if (zip215 !== undefined)
-            (0,curves_utils/* abool */.e8)(zip215, 'zip215');
         try {
             // Preserve the wrapper-selected default for omitted / `undefined` ZIP-215 flags here too.
             return !!Point.fromBytes(key, zip215 === undefined ? verifyOpts.zip215 : zip215);
@@ -104392,12 +103614,12 @@ function strxor(a, b) {
 }
 // User can always use utf8 if they want, by passing Uint8Array.
 // If string is passed, we treat it as ASCII: other formats are likely a mistake.
-function normDST(DST, allowEmptyDST) {
+function normDST(DST) {
     if (!(0,curves_utils/* isBytes */.aY)(DST) && typeof DST !== 'string')
-        throw new TypeError('DST must be Uint8Array or ascii string');
+        throw new Error('DST must be Uint8Array or ascii string');
     const dst = typeof DST === 'string' ? (0,curves_utils/* asciiToBytes */.Mh)(DST) : DST;
     // RFC 9380 §3.1 requirement 2: tags "MUST have nonzero length".
-    if (dst.length === 0 && !allowEmptyDST)
+    if (dst.length === 0)
         throw new Error('DST must be non-empty');
     return dst;
 }
@@ -104410,11 +103632,8 @@ function normDST(DST, allowEmptyDST) {
  *   oversize-hashes DST when needed.
  * @param lenInBytes - Output length.
  * @param H - Hash function.
- * @param allowEmptyDST - Accept an empty DST, which RFC 9380 forbids. For compatibility with blst.
  * @returns Uniform byte string.
  * @throws If the message, DST, hash, or output length is invalid. {@link Error}
- * @throws On wrong argument types. {@link TypeError}
- * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Expand one message into uniform bytes with the XMD construction.
  *
@@ -104424,22 +103643,21 @@ function normDST(DST, allowEmptyDST) {
  * const uniform = expand_message_xmd(new TextEncoder().encode('hello noble'), 'DST', 32, sha256);
  * ```
  */
-function expand_message_xmd(msg, DST, lenInBytes, H, allowEmptyDST = false) {
+function expand_message_xmd(msg, DST, lenInBytes, H) {
     (0,curves_utils/* abytes */.DO)(msg);
-    (0,curves_utils/* anumber */.Fe)(lenInBytes, 'lenInBytes');
-    (0,curves_utils/* abool */.e8)(allowEmptyDST, 'allowEmptyDST');
+    (0,curves_utils/* asafenumber */.gr)(lenInBytes);
     if (typeof H !== 'function')
         throw new Error('expand_message_xmd: expected hash function');
     (0,curves_utils/* asafenumber */.gr)(H.outputLen, 'hash.outputLen');
     (0,curves_utils/* asafenumber */.gr)(H.blockLen, 'hash.blockLen');
-    DST = normDST(DST, allowEmptyDST);
+    DST = normDST(DST);
     // https://www.rfc-editor.org/rfc/rfc9380#section-5.3.3
     if (DST.length > 255)
         DST = H((0,curves_utils/* concatBytes */.Id)((0,curves_utils/* asciiToBytes */.Mh)('H2C-OVERSIZE-DST-'), DST));
     const { outputLen: b_in_bytes, blockLen: r_in_bytes } = H;
     const ell = Math.ceil(lenInBytes / b_in_bytes);
     if (lenInBytes > 65535 || ell > 255)
-        throw new RangeError('expand_message_xmd: invalid lenInBytes');
+        throw new Error('expand_message_xmd: invalid lenInBytes');
     const DST_prime = (0,curves_utils/* concatBytes */.Id)(DST, i2osp(DST.length, 1));
     const Z_pad = new Uint8Array(r_in_bytes); // RFC 9380: Z_pad = I2OSP(0, s_in_bytes)
     const l_i_b_str = i2osp(lenInBytes, 2); // len_in_bytes_str
@@ -104468,11 +103686,8 @@ function expand_message_xmd(msg, DST, lenInBytes, H, allowEmptyDST = false) {
  * @param lenInBytes - Output length.
  * @param k - Target security level.
  * @param H - XOF hash function.
- * @param allowEmptyDST - Accept an empty DST, which RFC 9380 forbids. For compatibility with blst.
  * @returns Uniform byte string.
  * @throws If the message, DST, XOF, or output length is invalid. {@link Error}
- * @throws On wrong argument types. {@link TypeError}
- * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Expand one message into uniform bytes with the XOF construction.
  *
@@ -104488,18 +103703,19 @@ function expand_message_xmd(msg, DST, lenInBytes, H, allowEmptyDST = false) {
  * );
  * ```
  */
-function expand_message_xof(msg, DST, lenInBytes, k, H, allowEmptyDST = false) {
+function expand_message_xof(msg, DST, lenInBytes, k, H) {
     abytes(msg);
-    anumber(lenInBytes, 'lenInBytes');
-    anumber(k, 'k');
-    abool(allowEmptyDST, 'allowEmptyDST');
+    asafenumber(lenInBytes);
+    asafenumber(k, 'k');
+    if (k < 0)
+        throw new Error('expand_message_xof: invalid k');
     if (typeof H !== 'function')
         throw new Error('expand_message_xof: expected XOF function');
     if (typeof H.create !== 'function')
         throw new Error('expand_message_xof: expected XOF create');
-    DST = normDST(DST, allowEmptyDST);
-    if (lenInBytes > 65535)
-        throw new RangeError('expand_message_xof: invalid lenInBytes');
+    DST = normDST(DST);
+    if (lenInBytes < 0 || lenInBytes > 65535)
+        throw new Error('expand_message_xof: invalid lenInBytes');
     // https://www.rfc-editor.org/rfc/rfc9380#section-5.3.3
     // RFC 9380 §5.3.3: DST = H("H2C-OVERSIZE-DST-" || a_very_long_DST, ceil(2 * k / 8)).
     if (DST.length > 255) {
@@ -104526,8 +103742,6 @@ function expand_message_xof(msg, DST, lenInBytes, k, H, allowEmptyDST = false) {
  * @param options - RFC 9380 options. See {@link H2COpts}. `m` must be `>= 1`.
  * @returns `[u_0, ..., u_(count - 1)]`, a list of field elements.
  * @throws If the expander choice or RFC 9380 options are invalid. {@link Error}
- * @throws On wrong argument types. {@link TypeError}
- * @throws On wrong argument ranges or values. {@link RangeError}
  * @example
  * Hash one message into field elements before mapping it onto a curve.
  *
@@ -104550,38 +103764,33 @@ function hash_to_field(msg, count, options) {
         m: 'number',
         k: 'number',
         hash: 'function',
-    }, { allowEmptyDST: 'boolean' });
-    const o = options;
-    const p = _getOwnOption(o, 'p');
-    const k = _getOwnOption(o, 'k');
-    const m = _getOwnOption(o, 'm');
-    const hash = _getOwnOption(o, 'hash');
-    const expand = _getOwnOption(o, 'expand');
-    const DST = _getOwnOption(o, 'DST');
-    const allowEmptyDST = _getOwnOption(o, 'allowEmptyDST');
+    });
+    const { p, k, m, hash, expand, DST } = options;
     asafenumber(hash.outputLen, 'valid hash');
     abytes(msg);
-    anumber(count, 'count');
-    anumber(m, 'm');
-    anumber(k, 'k');
+    asafenumber(count);
+    asafenumber(m, 'm');
+    asafenumber(k, 'k');
     // RFC 9380 §5.2 defines hash_to_field over a list of one or more field elements and an integer
     // extension degree `m >= 1`; rejecting here avoids degenerate `[]` / `[[]]` helper outputs.
     // The RFC also treats `p` as a finite-field characteristic; bad values degenerate log2/mod.
     if (p <= BigInt(1))
         throw new Error('hash_to_field: expected valid field characteristic');
     if (count < 1)
-        throw new RangeError('hash_to_field: expected count >= 1');
+        throw new Error('hash_to_field: expected count >= 1');
     if (m < 1)
-        throw new RangeError('hash_to_field: expected m >= 1');
+        throw new Error('hash_to_field: expected m >= 1');
+    if (k < 0)
+        throw new Error('hash_to_field: invalid k');
     const log2p = p.toString(2).length;
     const L = Math.ceil((log2p + k) / 8); // section 5.1 of ietf draft link above
     const len_in_bytes = count * m * L;
     let prb; // pseudo_random_bytes
     if (expand === 'xmd') {
-        prb = expand_message_xmd(msg, DST, len_in_bytes, hash, allowEmptyDST);
+        prb = expand_message_xmd(msg, DST, len_in_bytes, hash);
     }
     else if (expand === 'xof') {
-        prb = expand_message_xof(msg, DST, len_in_bytes, k, hash, allowEmptyDST);
+        prb = expand_message_xof(msg, DST, len_in_bytes, k, hash);
     }
     else if (expand === '_internal_pass') {
         // for internal tests only: msg is used as the uniform bytes directly. Short msg is allowed
@@ -104648,24 +103857,6 @@ function isogenyMap(field, map) {
 // Export a string instead of mutable bytes so callers cannot poison default hash-to-scalar behavior
 // by mutating a shared Uint8Array in place.
 const _DST_scalar = 'HashToScalar-';
-/** Resolves the domain tag from a per-call options object without copying it. @internal */
-function _getDST(fallback, options) {
-    if (options === undefined)
-        return fallback;
-    (0,curves_utils/* aobject */.zu)(options, 'options');
-    const dst = (0,curves_utils/* _getOwnOption */.v)(options, 'DST');
-    return dst === undefined ? fallback : dst;
-}
-/**
- * Read the empty-DST opt-in before a wrapper copies or forwards it.
- * @param options - Original per-call options.
- * @returns The caller's flag, or `undefined` to use the suite default.
- * @throws If the flag is inherited. {@link TypeError}
- * @internal
- */
-function _getAllowEmptyDST(options) {
-    return options === undefined ? undefined : (0,curves_utils/* _getOwnOption */.v)(options, 'allowEmptyDST');
-}
 /**
  * Creates hash-to-curve methods from EC Point and mapToCurve function. See {@link H2CHasher}.
  * @param Point - Point constructor.
@@ -104696,32 +103887,26 @@ function _getAllowEmptyDST(options) {
 function hash_to_curve_createHasher(Point, mapToCurve, defaults) {
     if (typeof mapToCurve !== 'function')
         throw new Error('mapToCurve() must be defined');
-    validateObject(defaults, {}, { allowEmptyDST: 'boolean' });
+    validateObject(defaults);
     // `Point` is intentionally not shape-validated eagerly here: point constructors vary across
     // curve families, so this helper only checks the hooks it can validate cheaply. Misconfigured
     // suites fail later when hashing first touches Point.fromAffine / Point.ZERO / clearCofactor().
-    const copyDST = (dst) => (isBytes(dst) ? copyBytes(dst) : dst);
     const snapshot = (src) => Object.freeze({
         ...src,
-        DST: copyDST(_getOwnOption(src, 'DST')),
-        ...(_getOwnOption(src, 'encodeDST') === undefined
+        DST: isBytes(src.DST) ? copyBytes(src.DST) : src.DST,
+        ...(src.encodeDST === undefined
             ? {}
-            : { encodeDST: copyDST(_getOwnOption(src, 'encodeDST')) }),
+            : { encodeDST: isBytes(src.encodeDST) ? copyBytes(src.encodeDST) : src.encodeDST }),
     });
     // Keep one private defaults snapshot for actual hashing and expose fresh
     // detached snapshots via the public getter.
     // Otherwise a caller could mutate `hasher.defaults.DST` in place and poison
     // the singleton hasher for every other consumer in the same process.
     const safeDefaults = snapshot(defaults);
-    // Copy only DST and its opt-in so per-call options cannot replace suite parameters.
-    const dstOverride = (fallback, options) => {
-        const DST = _getDST(fallback, options);
-        const allowEmptyDST = _getAllowEmptyDST(options);
-        return {
-            DST,
-            ...(allowEmptyDST !== undefined && { allowEmptyDST }),
-        };
-    };
+    // Per-call options are H2CDSTOpts: only DST may be overridden. Copying just that key keeps
+    // off-type option objects from silently replacing suite parameters (p/m/k/hash/expand) at
+    // runtime — same pinning hashToScalar always did for p/m.
+    const dstOverride = (options) => options && options.DST !== undefined ? { DST: options.DST } : undefined;
     function map(num) {
         return Point.fromAffine(mapToCurve(num));
     }
@@ -104740,18 +103925,15 @@ function hash_to_curve_createHasher(Point, mapToCurve, defaults) {
         },
         Point,
         hashToCurve(msg, options) {
-            const opts = { ...safeDefaults, ...dstOverride(safeDefaults.DST, options) };
+            const opts = Object.assign({}, safeDefaults, dstOverride(options));
             const u = hash_to_field(msg, 2, opts);
             const u0 = map(u[0]);
             const u1 = map(u[1]);
             return clear(u0.add(u1));
         },
         encodeToCurve(msg, options) {
-            const encodeDST = _getOwnOption(safeDefaults, 'encodeDST');
-            const opts = {
-                ...safeDefaults,
-                ...dstOverride(encodeDST === undefined ? safeDefaults.DST : encodeDST, options),
-            };
+            const optsDst = safeDefaults.encodeDST === undefined ? {} : { DST: safeDefaults.encodeDST };
+            const opts = Object.assign({}, safeDefaults, optsDst, dstOverride(options));
             const u = hash_to_field(msg, 1, opts);
             const u0 = map(u[0]);
             return clear(u0);
@@ -104759,8 +103941,7 @@ function hash_to_curve_createHasher(Point, mapToCurve, defaults) {
         /** See {@link H2CHasher} */
         mapToCurve(scalars) {
             // Curves with m=1 accept only single scalar
-            const m = safeDefaults.m;
-            if (m === 1) {
+            if (safeDefaults.m === 1) {
                 if (typeof scalars !== 'bigint')
                     throw new Error('expected bigint (m=1)');
                 return clear(map([scalars]));
@@ -104768,8 +103949,8 @@ function hash_to_curve_createHasher(Point, mapToCurve, defaults) {
             if (!Array.isArray(scalars))
                 throw new Error('expected array of bigints');
             // RFC 9380 represents one GF(p^m) element as exactly m base-field scalars.
-            if (scalars.length !== m)
-                throw new Error(`expected array of ${m} bigints`);
+            if (scalars.length !== safeDefaults.m)
+                throw new Error(`expected array of ${safeDefaults.m} bigints`);
             for (const i of scalars)
                 if (typeof i !== 'bigint')
                     throw new Error('expected array of bigints');
@@ -104781,7 +103962,10 @@ function hash_to_curve_createHasher(Point, mapToCurve, defaults) {
         hashToScalar(msg, options) {
             // @ts-ignore
             const N = Point.Fn.ORDER;
-            const opts = { ...safeDefaults, ...dstOverride(_DST_scalar, options), p: N, m: 1 };
+            const opts = Object.assign({}, safeDefaults, { DST: _DST_scalar }, dstOverride(options), {
+                p: N,
+                m: 1,
+            });
             return hash_to_field(msg, 1, opts)[0][0];
         },
     });
@@ -104907,9 +104091,7 @@ function SWUFpSqrtRatio(Fp, Z) {
 function mapToCurveSimpleSWU(Fp, opts) {
     const F = validateField(Fp);
     validateObject(opts, {}, {}, 'opts');
-    const A = _getOwnOption(opts, 'A');
-    const B = _getOwnOption(opts, 'B');
-    const Z = _getOwnOption(opts, 'Z');
+    const { A, B, Z } = opts;
     if (!F.isValidNot0(A) || !F.isValidNot0(B) || !F.isValid(Z))
         throw new Error('mapToCurveSimpleSWU: invalid opts');
     // RFC 9380 §6.6.2 and Appendix H.2 require:
@@ -104923,11 +104105,6 @@ function mapToCurveSimpleSWU(Fp, opts) {
     // both prime and extension fields.
     if (F.eql(Z, F.neg(F.ONE)) || FpIsSquare(F, Z))
         throw new Error('mapToCurveSimpleSWU: invalid opts');
-    // Optional constant-time inverse provided by extension fields (Fp2._invCT); a field method, not
-    // a user option, so it is read from the field object's prototype chain as usual.
-    const invCT = F._invCT;
-    if (invCT !== undefined && typeof invCT !== 'function')
-        throw new TypeError('mapToCurveSimpleSWU: invalid field _invCT');
     // RFC 9380 Appendix H.2 criterion 4: g(B / (Z * A)) is square in F.
     // x = B / (Z * A)
     const x = F.mul(B, F.inv(F.mul(Z, A)));
@@ -104967,11 +104144,8 @@ function mapToCurveSimpleSWU(Fp, opts) {
         y = F.cmov(y, value, isValid); // 22.   y = CMOV(y, y1, is_gx1_square)
         const e1 = F.isOdd(u) === F.isOdd(y); // 23.  e1 = sgn0(u) == sgn0(y)
         y = F.cmov(F.neg(y), y, e1); // 24.   y = CMOV(-y, y, e1)
-        // RFC 9380 inv0 uses a public exponent. tv4 can depend on a secret OPRF input, so invert in
-        // constant time: extension fields that provide a cheaper constant-time inverse (Fp2 via its
-        // norm) use it; prime fields raise to p - 2.
-        const tv4Inv = invCT ? invCT.call(F, tv4) : F.pow(tv4, F.ORDER - hash_to_curve_2n);
-        x = F.mul(x, tv4Inv); // 25.   x = x / tv4
+        const tv4_inv = FpInvertBatch(F, [tv4], true)[0];
+        x = F.mul(x, tv4_inv); // 25.   x = x / tv4
         return { x, y };
     };
 }
@@ -105083,16 +104257,14 @@ function toMontgomery(point) {
 function toMontgomerySecret(secretKey) {
     const size = ed25519_Point.Fp.BYTES;
     (0,utils/* abytes */.DO)(secretKey, size);
-    return adjustScalarBytes((0,sha2/* sha512 */.Zf)(secretKey.subarray(0, size))).slice(0, size);
+    return adjustScalarBytes((0,sha2/* sha512 */.Zf)(secretKey.subarray(0, size))).subarray(0, size);
 }
 const Fn = /* @__PURE__ */ (() => ed25519_Point.Fn)();
 // RFC 8032 `dom2` helper for ctx/ph variants only. Plain Ed25519 keeps the
 // empty-domain path in `ed()` and would be wrong if routed through this helper.
 function ed25519_domain(data, ctx, phflag) {
     if (ctx.length > 255)
-        throw new RangeError('Context is too big');
-    if (!phflag && ctx.length === 0)
-        throw new RangeError('Ed25519ctx context must not be empty');
+        throw new Error('Context is too big');
     return (0,utils/* concatBytes */.Id)((0,curves_utils/* asciiToBytes */.Mh)('SigEd25519 no Ed25519 collisions'), new Uint8Array([phflag ? 1 : 0, ctx.length]), ctx, data);
 }
 function ed(opts) {
@@ -105120,7 +104292,6 @@ function ed(opts) {
 const ed25519 = /* @__PURE__ */ ed({});
 /**
  * Context version of ed25519 (ctx for domain separation). See {@link ed25519}
- * Signing and verification require a non-empty context.
  * Seeded `keygen(seed)` / `utils.randomSecretKey(seed)` reuse the provided
  * 32-byte seed buffer instead of copying it.
  * @example
@@ -105168,7 +104339,7 @@ const ed25519_FROST = /* @__PURE__ */ (/* unused pure expression or super */ nul
     validatePoint: (p) => {
         p.assertValidity();
         if (!p.isTorsionFree())
-            throw new RangeError('bad point: not torsion-free');
+            throw new Error('bad point: not torsion-free');
     },
     hash: sha512,
     // RFC 9591 keeps H2 undecorated here for RFC 8032 compatibility. In createFROST(),
@@ -105532,8 +104703,8 @@ const ristretto255_hasher =
     hashToCurve(msg, options) {
         // == 'hash_to_ristretto255'
         // Preserve explicit empty/invalid DST overrides so expand_message_xmd() can reject them.
-        const DST = _getDST('ristretto255_XMD:SHA-512_R255MAP_RO_', options);
-        const xmd = expand_message_xmd(msg, DST, 64, sha2/* sha512 */.Zf, _getAllowEmptyDST(options));
+        const DST = options?.DST === undefined ? 'ristretto255_XMD:SHA-512_R255MAP_RO_' : options.DST;
+        const xmd = expand_message_xmd(msg, DST, 64, sha2/* sha512 */.Zf);
         // NOTE: RFC 9380 incorrectly calls this function `ristretto255_map`.
         // In RFC 9496, `map` was the per-point function inside the construction.
         // That also led to confusion that `ristretto255_map` is `mapToCurve`.
@@ -105541,8 +104712,8 @@ const ristretto255_hasher =
         return ristretto255_hasher.deriveToCurve(xmd);
     },
     hashToScalar(msg, options) {
-        const DST = _getDST(_DST_scalar, options);
-        const xmd = expand_message_xmd(msg, DST, 64, sha2/* sha512 */.Zf, _getAllowEmptyDST(options));
+        const DST = options?.DST === undefined ? _DST_scalar : options.DST;
+        const xmd = expand_message_xmd(msg, DST, 64, sha2/* sha512 */.Zf);
         return Fn.create((0,curves_utils/* bytesToNumberLE */.lX)(xmd));
     },
     /**
@@ -105599,6 +104770,10 @@ const ristretto255_oprf = /* @__PURE__ */ (/* unused pure expression or super */
 const ristretto255_FROST = /* @__PURE__ */ (/* unused pure expression or super */ null && ((() => createFROST({
     name: 'FROST-RISTRETTO255-SHA512-v1',
     Point: _RistrettoPoint,
+    validatePoint: (p) => {
+        // Prime-order wrappers are torsion-free at the abstract-group level.
+        p.assertValidity();
+    },
     hash: sha512,
 }))()));
 /**
@@ -108090,7 +107265,7 @@ var resourceTotals = __nccwpck_require__(924);
 // EXTERNAL MODULE: ./node_modules/@runonflux/flux-spec/src/featureSummary.js
 var featureSummary = __nccwpck_require__(6045);
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/sha2.js + 2 modules
-var sha2 = __nccwpck_require__(2727);
+var sha2 = __nccwpck_require__(5108);
 // EXTERNAL MODULE: ./node_modules/@noble/hashes/utils.js
 var utils = __nccwpck_require__(2565);
 // EXTERNAL MODULE: ./node_modules/@runonflux/flux-spec/src/deepFreeze.js
@@ -116583,7 +115758,7 @@ function isValidSigningIdentity(identity) {
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
 /* harmony export */   v: () => (/* binding */ FluxAppSpecBase)
 /* harmony export */ });
-/* harmony import */ var _noble_hashes_sha2_js__WEBPACK_IMPORTED_MODULE_21__ = __nccwpck_require__(2727);
+/* harmony import */ var _noble_hashes_sha2_js__WEBPACK_IMPORTED_MODULE_21__ = __nccwpck_require__(5108);
 /* harmony import */ var _noble_hashes_utils_js__WEBPACK_IMPORTED_MODULE_20__ = __nccwpck_require__(2565);
 /* harmony import */ var _appSigners_js__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(4041);
 /* harmony import */ var _schema_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9205);
@@ -123157,7 +122332,7 @@ class SealedSpecBase extends _DomainObject_js__WEBPACK_IMPORTED_MODULE_3__/* .Do
 /* harmony export */   xj: () => (/* binding */ SealedSpecV9)
 /* harmony export */ });
 /* unused harmony exports METADATA_KEYS, PAYLOAD_KEYS, AAD_DIGEST_KEY */
-/* harmony import */ var _noble_hashes_sha2_js__WEBPACK_IMPORTED_MODULE_16__ = __nccwpck_require__(2727);
+/* harmony import */ var _noble_hashes_sha2_js__WEBPACK_IMPORTED_MODULE_16__ = __nccwpck_require__(5108);
 /* harmony import */ var _noble_hashes_utils_js__WEBPACK_IMPORTED_MODULE_15__ = __nccwpck_require__(2565);
 /* harmony import */ var _canonicalJson_js__WEBPACK_IMPORTED_MODULE_14__ = __nccwpck_require__(8315);
 /* harmony import */ var _inputGuards_js__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(3153);

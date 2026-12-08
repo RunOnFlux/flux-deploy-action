@@ -76,12 +76,12 @@ Both are masked in the log. Store them as repository secrets.
 
 ## Outputs
 
-| Output         |                                                 |
-| -------------- | ----------------------------------------------- |
-| `action`       | `register`, `update`, `renew` or `none`.        |
-| `txid`         | The payment transaction (deploy mode).          |
-| `message-hash` | The signed specification message (deploy mode). |
-| `paid-flux`    | FLUX paid (deploy mode).                        |
+| Output         |                                                                                         |
+| -------------- | --------------------------------------------------------------------------------------- |
+| `action`       | `register`, `update`, `renew` or `none`.                                                |
+| `txid`         | The payment transaction (deploy mode); empty for a free update, which the network pays. |
+| `message-hash` | The signed specification message (deploy mode).                                         |
+| `paid-flux`    | FLUX paid (deploy mode).                                                                |
 
 ## Development
 

@@ -41,7 +41,7 @@ outputs:
   action:
     description: register, update, renew, or none when the app is published unchanged with enough of its term left.
   txid:
-    description: The payment transaction, in deploy mode.
+    description: The payment transaction, in deploy mode; empty for a free update, which the network pays.
   message-hash:
     description: The hash of the signed specification message, in deploy mode.
   paid-flux:

@@ -307,6 +307,26 @@ test('pays on labnet from the payment key’s labnet address', async () => {
   assert.match(signers.payer.address, /^tm/);
 });
 
+test('a free update is reported as paid by the network, with no transaction', async () => {
+  const { core, outputs, written } = fakeCore({
+    ...KEYS,
+    mode: 'deploy',
+    'max-flux': '50',
+    'renew-days': '0',
+  });
+  const { cloud } = fakeCloud({ current: published({ description: 'before' }) });
+  cloud.execute = (async () => ({
+    txid: null,
+    messageHash: 'm'.repeat(64),
+    paidFlux: 0,
+  })) as unknown as Cloud['execute'];
+  await run({ core, cloud, read: read(v8App()) });
+  assert.equal(outputs.action, 'update');
+  assert.equal(outputs.txid, '');
+  assert.equal(outputs['paid-flux'], '0');
+  assert.ok(written.some((text) => text.includes('A free update, which the network pays')));
+});
+
 test('refuses to pay more than max-flux', async () => {
   const { core, failed } = fakeCore({ ...KEYS, mode: 'deploy', 'max-flux': '9.5' });
   const { cloud, calls } = fakeCloud({ requiredFlux: 10 });

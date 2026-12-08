@@ -230,11 +230,13 @@ export async function run({
     const result = await cloud.execute(settings, signers, planned, (m) => core.info(m), {
       maxFlux: inputs.maxFlux,
     });
-    core.setOutput('txid', result.txid);
+    core.setOutput('txid', result.txid ?? '');
     core.setOutput('message-hash', result.messageHash);
     core.setOutput('paid-flux', String(result.paidFlux));
     summary.addRaw(
-      `Paid ${result.paidFlux} FLUX in ${result.txid}; message ${result.messageHash}.`,
+      result.txid === null
+        ? `A free update, which the network pays; message ${result.messageHash}.`
+        : `Paid ${result.paidFlux} FLUX in ${result.txid}; message ${result.messageHash}.`,
       true,
     );
 

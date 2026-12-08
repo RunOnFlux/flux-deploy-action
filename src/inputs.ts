@@ -22,7 +22,7 @@ export interface ActionInputs {
   private: boolean;
   /** Minutes to wait for the app to be accepted and run; 0 waits for nothing. */
   waitMinutes: number;
-  /** The chain whose rules the spec is judged and paid by: main, testnet or labnet. */
+  /** The chain whose rules the spec is judged and paid by: main or labnet. */
   chain: string;
   apiUrl: string | null;
   nodeUrl: string | null;

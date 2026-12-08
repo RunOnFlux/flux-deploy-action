@@ -71,7 +71,7 @@ Both are masked in the log. Store them as repository secrets.
 | `renew-days`                                                     | `7`                 | Renew the app once fewer days than this are left, by an update made then or by submitting it unchanged. `0` never renews. |
 | `private`                                                        | `false`             | Seal the specification so only ArcaneOS nodes can read it.                                                                |
 | `wait-minutes`                                                   | `0`                 | Minutes to wait, after paying, for the app to be accepted and running.                                                    |
-| `chain`                                                          | `main`              | `main`, `testnet` or `labnet`.                                                                                            |
+| `chain`                                                          | `main`              | `main` or `labnet`.                                                                                                       |
 | `api-url`, `node-url`, `explorer-urls`, `stats-url`, `rates-url` | mainnet's on `main` | The endpoints to use; required on another chain.                                                                          |
 
 ## Outputs

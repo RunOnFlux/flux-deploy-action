@@ -29,7 +29,7 @@ inputs:
     description: Minutes to wait for the app to be accepted and running after paying; 0 waits for nothing.
     default: '0'
   chain:
-    description: The chain whose rules the specification is judged and paid by — main, testnet or labnet.
+    description: The chain whose rules the specification is judged and paid by — main or labnet.
     default: main
   api-url:
     description: FluxOS API to use. Defaults to mainnet's on chain main.

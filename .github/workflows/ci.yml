@@ -50,9 +50,8 @@ jobs:
 
       - name: The bundle loads and reads its inputs
         run: |
-          set -uo pipefail
-          out="$(node dist/index.js 2>&1)"
-          status=$?
+          status=0
+          out="$(node dist/index.js 2>&1)" || status=$?
           echo "$out"
           test "$status" -ne 0
           echo "$out" | grep -q '::error::Input owner-key is required.'

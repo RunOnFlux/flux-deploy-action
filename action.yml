@@ -37,10 +37,6 @@ inputs:
     description: A specific FluxOS node to register through.
   explorer-urls:
     description: Comma-separated Insight explorers. Defaults to mainnet's on chain main.
-  stats-url:
-    description: Flux stats endpoint. Defaults to mainnet's on chain main.
-  rates-url:
-    description: Flux rates endpoint. Defaults to mainnet's on chain main.
 outputs:
   action:
     description: register, update, renew, or none when the app is published unchanged with enough of its term left.

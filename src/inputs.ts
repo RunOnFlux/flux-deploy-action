@@ -27,8 +27,6 @@ export interface ActionInputs {
   apiUrl: string | null;
   nodeUrl: string | null;
   explorerUrls: string[] | null;
-  statsUrl: string | null;
-  ratesUrl: string | null;
 }
 
 /** Reads one input by its action.yml name; an absent input reads as ''. */
@@ -101,7 +99,5 @@ export function readInputs(read: InputReader): ActionInputs {
             .split(',')
             .map((url) => url.trim())
             .filter(Boolean),
-    statsUrl: optional(read, 'stats-url'),
-    ratesUrl: optional(read, 'rates-url'),
   };
 }

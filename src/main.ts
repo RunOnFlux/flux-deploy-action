@@ -70,8 +70,6 @@ function settingsFor(inputs: ActionInputs, cloud: Cloud): FluxAppsSettings {
     apiUrl,
     nodeUrl: inputs.nodeUrl ?? undefined,
     explorerUrls,
-    statsUrl: inputs.statsUrl ?? mainnet?.statsUrl ?? '',
-    ratesUrl: inputs.ratesUrl ?? mainnet?.ratesUrl ?? '',
     requestTimeoutMs: mainnet?.requestTimeoutMs ?? 60000,
   };
 }

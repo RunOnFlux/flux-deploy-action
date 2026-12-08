@@ -47624,8 +47624,6 @@ function readInputs(read) {
                 .split(',')
                 .map((url) => url.trim())
                 .filter(Boolean),
-        statsUrl: optional(read, 'stats-url'),
-        ratesUrl: optional(read, 'rates-url'),
     };
 }
 
@@ -47694,8 +47692,6 @@ function settingsFor(inputs, cloud) {
         apiUrl,
         nodeUrl: inputs.nodeUrl ?? undefined,
         explorerUrls,
-        statsUrl: inputs.statsUrl ?? mainnet?.statsUrl ?? '',
-        ratesUrl: inputs.ratesUrl ?? mainnet?.ratesUrl ?? '',
         requestTimeoutMs: mainnet?.requestTimeoutMs ?? 60000,
     };
 }
@@ -56897,6 +56893,7 @@ __nccwpck_require__.d(__webpack_exports__, {
   FluxApiError: () => (/* reexport */ FluxApiError),
   FluxClient: () => (/* reexport */ FluxClient),
   MAINNET_ENDPOINTS: () => (/* reexport */ MAINNET_ENDPOINTS),
+  MAINNET_PRICE_SOURCES: () => (/* reexport */ MAINNET_PRICE_SOURCES),
   MIN_INCOMING_PEERS: () => (/* reexport */ MIN_INCOMING_PEERS),
   MIN_OUTGOING_PEERS: () => (/* reexport */ MIN_OUTGOING_PEERS),
   SATOSHIS: () => (/* reexport */ SATOSHIS),
@@ -56958,9 +56955,15 @@ const MAINNET_ENDPOINTS = Object.freeze({
         'https://explorer.runonflux.io',
         'https://flux-explorer.sspwallet.io',
     ]),
+    requestTimeoutMs: 60000,
+});
+/**
+ * Mainnet's price services, for `fetchUsdRates` (stats) and `fetchFluxUsdRate`
+ * (rates). A deployment prices through its FluxOS node and needs neither.
+ */
+const MAINNET_PRICE_SOURCES = Object.freeze({
     statsUrl: 'https://stats.runonflux.io',
     ratesUrl: 'https://viprates.runonflux.io',
-    requestTimeoutMs: 60000,
 });
 //# sourceMappingURL=settings.js.map
 // EXTERNAL MODULE: ./node_modules/@runonflux/utxo-lib/src/index.js

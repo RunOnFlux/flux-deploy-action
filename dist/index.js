@@ -47527,7 +47527,7 @@ module.exports = {
 
 __nccwpck_require__.a(module, async (__webpack_handle_async_dependencies__, __webpack_async_result__) => { try {
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2601);
-/* harmony import */ var _runonflux_flux_apps_sdk__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(5862);
+/* harmony import */ var _runonflux_flux_apps_sdk__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(6604);
 /* harmony import */ var _main_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(4375);
 
 
@@ -47769,7 +47769,7 @@ async function run({ core, cloud, read = (path) => (0,promises_namespaceObject.r
         const settings = settingsFor(inputs, cloud);
         const signers = {
             owner: cloud.ownerSignerFromWif(inputs.ownerKey),
-            payer: cloud.paymentSignerFromWif(inputs.paymentKey),
+            payer: cloud.paymentSignerFromWif(inputs.paymentKey, settings.chain),
         };
         const published = await cloud.publishedSpec(cloud.api(settings), doc.name);
         if (published && published.owner !== signers.owner.fluxId) {
@@ -56883,7 +56883,7 @@ const oidNist = (suffix) => ({
 
 /***/ }),
 
-/***/ 5862:
+/***/ 6604:
 /***/ ((__unused_webpack___webpack_module__, __webpack_exports__, __nccwpck_require__) => {
 
 // ESM COMPAT FLAG
@@ -66179,6 +66179,32 @@ class SessionClient {
 
 
 
+;// CONCATENATED MODULE: ./node_modules/@runonflux/flux-apps-sdk/dist/network.js
+
+
+const ADDRESS_NETWORKS = [src.networks.flux, src.networks.fluxtestnet];
+/**
+ * The utxo-lib network a chain's transparent addresses are written in: the one
+ * its app payment address, as flux-spec states it, belongs to. Mainnet and the
+ * harness chain write `t1...`/`t3...`, labnet `tm...`.
+ */
+function addressNetwork(chain) {
+    const address = (0,flux_spec_src/* appPaymentAddress */.gev)(chain, 0);
+    const network = ADDRESS_NETWORKS.find((candidate) => {
+        try {
+            src.address.toOutputScript(address, candidate);
+            return true;
+        }
+        catch {
+            return false;
+        }
+    });
+    if (!network) {
+        throw new Error(`Chain ${chain.name} pays ${address}, an address in no Flux format this package signs for.`);
+    }
+    return network;
+}
+//# sourceMappingURL=network.js.map
 ;// CONCATENATED MODULE: ./node_modules/@runonflux/flux-apps-sdk/dist/signer.js
 /**
  * Signers. This package holds no private key: a deployment is handed an owner
@@ -66189,12 +66215,14 @@ class SessionClient {
  *
  *   Flux ID (ZelID)  a Bitcoin-style P2PKH address ("1..."), derived from a
  *                    secp256k1 key. Owns apps, signs messages and sessions.
- *   Payment address  a Flux transparent address ("t1...") from a second key.
+ *   Payment address  a Flux transparent address from a second key, in its
+ *                    chain's format ("t1..." on mainnet, "tm..." on labnet).
  *                    Holds FLUX and pays deployment fees.
  *
- * Both use the same WIF encoding (version byte 0x80), so one WIF can be read
- * as either identity; which role it plays is decided by the caller.
+ * Both read the same mainnet WIF encoding (version byte 0x80), so one WIF can
+ * be read as either identity; which role it plays is decided by the caller.
  */
+
 
 
 const FLUX = src.networks.flux;
@@ -66236,13 +66264,15 @@ function ownerSignerFromWif(wif) {
         signMessage: async (message) => signMessage(message, wif),
     };
 }
-/** A payment signer for a key the caller holds. */
-function paymentSignerFromWif(wif) {
-    const keyPair = keyPairFromWif(wif);
+/** A payment signer for a key the caller holds, paying on `chain`. */
+function paymentSignerFromWif(wif, chain) {
+    const network = addressNetwork(chain);
+    const key = keyPairFromWif(wif);
+    const keyPair = new src.ECPair(key.d, null, { network, compressed: key.compressed });
     return {
         address: keyPair.getAddress(),
         signTransaction: async ({ hex, inputValues }) => {
-            const builder = src.TransactionBuilder.fromTransaction(src.Transaction.fromHex(hex, FLUX), FLUX);
+            const builder = src.TransactionBuilder.fromTransaction(src.Transaction.fromHex(hex, network), network);
             inputValues.forEach((value, index) => {
                 builder.sign(index, keyPair, undefined, src.Transaction.SIGHASH_ALL, value);
             });
@@ -66511,7 +66541,7 @@ function instanceEndpoint(ip) {
  */
 
 
-const NETWORK = src.networks.flux;
+
 const TX_VERSION = 4; // sapling
 const TX_VERSION_GROUP_ID = 0x892f2085;
 const TX_EXPIRY_DELTA = 30; // blocks
@@ -66623,7 +66653,7 @@ function draftPayment({ chain, payer, amountSat, hash, utxos, height, maxFeeSat 
     const { inputs, fee, change } = selectInputs(utxos, amountSat, opReturnBytes);
     if (fee > maxFeeSat)
         throw new Error(`Refusing to sign: fee ${fee} sat exceeds cap ${maxFeeSat} sat`);
-    const builder = new src.TransactionBuilder(NETWORK, fee);
+    const builder = new src.TransactionBuilder(addressNetwork(chain), fee);
     builder.setVersion(TX_VERSION);
     builder.setVersionGroupId(TX_VERSION_GROUP_ID);
     builder.setExpiryHeight(height + TX_EXPIRY_DELTA);

@@ -287,6 +287,26 @@ test('registers a new app', async () => {
   assert.deepEqual(calls.execute![0]![4], { maxFlux: 50 }, 'execute holds the price to max-flux');
 });
 
+test('pays on labnet from the payment key’s labnet address', async () => {
+  const { core, failed } = fakeCore({
+    ...KEYS,
+    mode: 'deploy',
+    'max-flux': '50',
+    chain: 'labnet',
+    'api-url': 'http://lab.example:16127',
+    'explorer-urls': 'http://lab.example:3001',
+  });
+  const { cloud, calls } = fakeCloud();
+  await run({ core, cloud, read: read(v8App()) });
+  assert.deepEqual(failed, []);
+  const [settings, signers] = calls.execute![0]! as [
+    { chain: Chain },
+    { payer: { address: string } },
+  ];
+  assert.equal(settings.chain.name, 'labnet');
+  assert.match(signers.payer.address, /^tm/);
+});
+
 test('refuses to pay more than max-flux', async () => {
   const { core, failed } = fakeCore({ ...KEYS, mode: 'deploy', 'max-flux': '9.5' });
   const { cloud, calls } = fakeCloud({ requiredFlux: 10 });

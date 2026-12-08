@@ -171,7 +171,7 @@ export async function run({
     const settings = settingsFor(inputs, cloud);
     const signers = {
       owner: cloud.ownerSignerFromWif(inputs.ownerKey),
-      payer: cloud.paymentSignerFromWif(inputs.paymentKey),
+      payer: cloud.paymentSignerFromWif(inputs.paymentKey, settings.chain),
     };
     const published = await cloud.publishedSpec(cloud.api(settings), doc.name);
     if (published && published.owner !== signers.owner.fluxId) {

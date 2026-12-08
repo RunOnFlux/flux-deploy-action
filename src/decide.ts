@@ -20,6 +20,8 @@ export interface DecisionInput {
   local: Record<string, unknown>;
   /** flux-spec's canonical form of the published specification, in the clear; null when none is. */
   published: Record<string, unknown> | null;
+  /** Whether the two differ in nothing but their term, as flux-spec's UpdatePolicy answers it. */
+  contentUnchanged: boolean;
   /** Whether the specification is deployed sealed, and whether the published one is. */
   sealed: { local: boolean; published: boolean };
   /** Seconds left of the published app's term. */
@@ -46,6 +48,7 @@ export function differences(a: unknown, b: unknown, path = ''): string[] {
 export function decide({
   local,
   published,
+  contentUnchanged,
   sealed,
   secondsLeft,
   renewDays,
@@ -53,7 +56,7 @@ export function decide({
   if (published === null) return { kind: 'register' };
   const changes = [
     ...(sealed.local === sealed.published ? [] : ['private']),
-    ...differences(published, local),
+    ...(contentUnchanged ? [] : differences(published, local)),
   ];
   const daysLeft = Math.floor((secondsLeft ?? 0) / DAY_SECONDS);
   if (changes.length > 0)

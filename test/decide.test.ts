@@ -8,7 +8,14 @@ const CLEAR = { local: false, published: false };
 
 test('registers a specification no app of its name is published under', () => {
   assert.deepEqual(
-    decide({ sealed: CLEAR, local: app, published: null, secondsLeft: null, renewDays: 7 }),
+    decide({
+      sealed: CLEAR,
+      local: app,
+      published: null,
+      contentUnchanged: false,
+      secondsLeft: null,
+      renewDays: 7,
+    }),
     {
       kind: 'register',
     },
@@ -18,7 +25,14 @@ test('registers a specification no app of its name is published under', () => {
 test('updates an app whose published specification differs, naming every difference', () => {
   const local = { ...app, instances: 5, compose: [{ cpu: 2, ports: [31000] }] };
   assert.deepEqual(
-    decide({ sealed: CLEAR, local, published: app, secondsLeft: 30 * DAY, renewDays: 7 }),
+    decide({
+      sealed: CLEAR,
+      local,
+      published: app,
+      contentUnchanged: false,
+      secondsLeft: 30 * DAY,
+      renewDays: 7,
+    }),
     {
       kind: 'update',
       changes: ['instances', 'compose[0].cpu'],
@@ -31,11 +45,25 @@ test('updates an app whose published specification differs, naming every differe
 test('an update made with fewer days left than asked renews the app in the same message', () => {
   const local = { ...app, instances: 5 };
   assert.deepEqual(
-    decide({ sealed: CLEAR, local, published: app, secondsLeft: 6 * DAY, renewDays: 7 }),
+    decide({
+      sealed: CLEAR,
+      local,
+      published: app,
+      contentUnchanged: false,
+      secondsLeft: 6 * DAY,
+      renewDays: 7,
+    }),
     { kind: 'update', changes: ['instances'], daysLeft: 6, renews: true },
   );
   assert.deepEqual(
-    decide({ sealed: CLEAR, local, published: app, secondsLeft: 7 * DAY, renewDays: 7 }),
+    decide({
+      sealed: CLEAR,
+      local,
+      published: app,
+      contentUnchanged: false,
+      secondsLeft: 7 * DAY,
+      renewDays: 7,
+    }),
     { kind: 'update', changes: ['instances'], daysLeft: 7, renews: false },
   );
 });
@@ -46,7 +74,14 @@ test('updates an app sealed one way and asked for the other, naming it first', (
     { local: false, published: true },
   ]) {
     assert.deepEqual(
-      decide({ sealed, local: app, published: app, secondsLeft: 30 * DAY, renewDays: 7 }),
+      decide({
+        sealed,
+        local: app,
+        published: app,
+        contentUnchanged: true,
+        secondsLeft: 30 * DAY,
+        renewDays: 7,
+      }),
       { kind: 'update', changes: ['private'], daysLeft: 30, renews: false },
     );
   }
@@ -55,6 +90,7 @@ test('updates an app sealed one way and asked for the other, naming it first', (
       sealed: { local: true, published: true },
       local: app,
       published: app,
+      contentUnchanged: true,
       secondsLeft: 30 * DAY,
       renewDays: 7,
     }),
@@ -64,14 +100,28 @@ test('updates an app sealed one way and asked for the other, naming it first', (
 
 test('renews an unchanged app with fewer days left than asked, and leaves one with more alone', () => {
   assert.deepEqual(
-    decide({ sealed: CLEAR, local: app, published: app, secondsLeft: 6 * DAY + 100, renewDays: 7 }),
+    decide({
+      sealed: CLEAR,
+      local: app,
+      published: app,
+      contentUnchanged: true,
+      secondsLeft: 6 * DAY + 100,
+      renewDays: 7,
+    }),
     {
       kind: 'renew',
       daysLeft: 6,
     },
   );
   assert.deepEqual(
-    decide({ sealed: CLEAR, local: app, published: app, secondsLeft: 7 * DAY, renewDays: 7 }),
+    decide({
+      sealed: CLEAR,
+      local: app,
+      published: app,
+      contentUnchanged: true,
+      secondsLeft: 7 * DAY,
+      renewDays: 7,
+    }),
     {
       kind: 'unchanged',
       daysLeft: 7,
@@ -81,15 +131,45 @@ test('renews an unchanged app with fewer days left than asked, and leaves one wi
 
 test('renews an unchanged app whose term has ended', () => {
   assert.equal(
-    decide({ sealed: CLEAR, local: app, published: app, secondsLeft: 0, renewDays: 7 }).kind,
+    decide({
+      sealed: CLEAR,
+      local: app,
+      published: app,
+      contentUnchanged: true,
+      secondsLeft: 0,
+      renewDays: 7,
+    }).kind,
     'renew',
   );
 });
 
 test('a renew-days of 0 never renews', () => {
   assert.equal(
-    decide({ sealed: CLEAR, local: app, published: app, secondsLeft: 0, renewDays: 0 }).kind,
+    decide({
+      sealed: CLEAR,
+      local: app,
+      published: app,
+      contentUnchanged: true,
+      secondsLeft: 0,
+      renewDays: 0,
+    }).kind,
     'unchanged',
+  );
+});
+
+test('a term that differs and nothing else is no change: the renewal changes it', () => {
+  const local = { ...app, expire: 88000 };
+  const published = { ...app, expire: 43000 };
+  assert.deepEqual(
+    decide({
+      sealed: CLEAR,
+      local,
+      published,
+      contentUnchanged: true,
+      secondsLeft: 30 * DAY,
+      renewDays: 7,
+    }),
+    { kind: 'unchanged', daysLeft: 30 },
   );
 });
 

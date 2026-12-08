@@ -4,6 +4,10 @@
   "private": true,
   "description": "GitHub Action: deploy a Flux app specification to the Flux network, keep it current, and renew it before its term ends.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RunOnFlux/flux-deploy-action.git"
+  },
   "type": "module",
   "engines": {
     "node": ">=22"

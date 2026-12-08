@@ -78412,10 +78412,7 @@ function cannotCancel(spec) {
 
 // EXTERNAL MODULE: external "node:fs"
 var external_node_fs_ = __nccwpck_require__(8262);
-// EXTERNAL MODULE: external "node:url"
-var external_node_url_ = __nccwpck_require__(3136);
 ;// CONCATENATED MODULE: ./node_modules/@runonflux/flux-region-map/src/index.js
-
 
 
 /**
@@ -78430,7 +78427,7 @@ var external_node_url_ = __nccwpck_require__(3136);
  * changes far more rarely than the addresses sitting in it.
  */
 const MAP = JSON.parse((0,external_node_fs_.readFileSync)(
-  (0,external_node_url_.fileURLToPath)(__nccwpck_require__.ab + "region-map.json"),
+  __nccwpck_require__.ab + "region-map.json",
   'utf8',
 ));
 

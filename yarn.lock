@@ -321,9 +321,9 @@
     "@runonflux/utxo-lib" "1.0.5"
 
 "@runonflux/flux-region-map@^1.3.0":
-  version "1.3.0"
-  resolved "https://registry.yarnpkg.com/@runonflux/flux-region-map/-/flux-region-map-1.3.0.tgz#7af772582bbc4bb2b87063ecb36bbabd7cdfe04f"
-  integrity sha512-lrZBUyQ9ZQPQsZiTXxx50RslQI1ywcIB36Bqdgvkvg7mnoUJRCefK8FnUIKYDZ8yuFBK4SPDb/OzjMitlmV2Sg==
+  version "1.3.1"
+  resolved "https://registry.yarnpkg.com/@runonflux/flux-region-map/-/flux-region-map-1.3.1.tgz#5cff659b36f0a7c3bf1120a7f51f1e1b4f6dbcdc"
+  integrity sha512-vPQDYKj9u03bXOjt+JzxdRjRlldJzX1zLZaIihW2wy8WfHgnHZQ3kboogqsEt3eQn0PKc1mJnTSIDo594y8eFw==
 
 "@runonflux/flux-spec-backend@^2.0.0":
   version "2.0.0"
